@@ -2,11 +2,11 @@ import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
-import ApresentacaoScreen from './src/screens/Apresentacao';
-import LoginScreen from './src/screens/Login';
-import CadastroScreen from './src/screens/Cadastro';
-import DashboardScreen from './src/screens/Dashboard';
-import PerfilScreen from './src/screens/Perfil';
+import ApresentacaoScreen from './screens/Apresentacao';
+import LoginScreen from './screens/Login';
+import CadastroScreen from './screens/Cadastro';
+import DashboardScreen from './screens/Dashboard';
+import PerfilScreen from './screens/Perfil';
 
 const Stack = createNativeStackNavigator();
 
