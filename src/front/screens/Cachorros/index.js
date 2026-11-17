@@ -335,7 +335,12 @@ export default function CachorrosScreen({ navigation }) {
         <View style={styles.listaCards}>
           {caesFiltrados.map(function (cao) {
             return (
-              <View key={cao.id} style={styles.cardCao}>
+              <TouchableOpacity
+                key={cao.id}
+                style={styles.cardCao}
+                onPress={() => navigation.navigate('DetalhesCachorro', { cao })}
+                activeOpacity={0.8}
+              >
                 {renderizarAvatar(cao)}
 
                 <View style={styles.infoCentral}>
@@ -349,7 +354,7 @@ export default function CachorrosScreen({ navigation }) {
                   {renderizarTagSexo(cao.sexo)}
                   {renderizarTagClassificacao(cao.classificacao)}
                 </View>
-              </View>
+              </TouchableOpacity>
             );
           })}
         </View>
