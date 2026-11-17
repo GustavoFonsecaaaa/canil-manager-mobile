@@ -61,6 +61,11 @@ export default function DashboardScreen({ navigation }) {
     navigation.navigate('Perfil');
   }
 
+  function irParaCachorros() {
+    setMenuAberto(false);
+    navigation.navigate('Cachorros');
+  }
+
   function renderizarAvatarCao(cao) {
     if (cao.fotoUrl !== '') {
       return (
@@ -101,7 +106,7 @@ export default function DashboardScreen({ navigation }) {
           <TouchableOpacity style={styles.menuItemAtivo} onPress={alternarMenu}>
             <Text style={styles.menuItemTextoAtivo}>Tela Principal</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.menuItem} onPress={alternarMenu}>
+          <TouchableOpacity style={styles.menuItem} onPress={irParaCachorros}>
             <Text style={styles.menuItemTexto}>Cachorros</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.menuItem} onPress={alternarMenu}>
@@ -205,7 +210,7 @@ export default function DashboardScreen({ navigation }) {
             <Text style={styles.painelTituloSerif}>
               Últimos Cios{'\n'}Registrados
             </Text>
-            <TouchableOpacity style={styles.botaoLinkCios} activeOpacity={0.75}>
+            <TouchableOpacity style={styles.botaoLinkCios} onPress={irParaCachorros} activeOpacity={0.75}>
               <Text style={styles.linkTextoLaranja}>
                 Ver todas as{'\n'}fêmeas
               </Text>
@@ -258,7 +263,7 @@ export default function DashboardScreen({ navigation }) {
             })}
           </View>
 
-          <TouchableOpacity style={styles.botaoVerTodosCaes} activeOpacity={0.85}>
+          <TouchableOpacity style={styles.botaoVerTodosCaes} onPress={irParaCachorros} activeOpacity={0.85}>
             <Text style={styles.botaoVerTodosCaesTexto}>
               Ver todos os cachorros
             </Text>
