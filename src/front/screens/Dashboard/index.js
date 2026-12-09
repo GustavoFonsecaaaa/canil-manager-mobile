@@ -210,7 +210,7 @@ export default function DashboardScreen({ navigation }) {
             <Text style={styles.painelTituloSerif}>
               Últimos Cios{'\n'}Registrados
             </Text>
-            <TouchableOpacity style={styles.botaoLinkCios} onPress={irParaCachorros} activeOpacity={0.75}>
+            <TouchableOpacity style={styles.botaoLinkCios} activeOpacity={0.75}>
               <Text style={styles.linkTextoLaranja}>
                 Ver todas as{'\n'}fêmeas
               </Text>
@@ -263,7 +263,11 @@ export default function DashboardScreen({ navigation }) {
             })}
           </View>
 
-          <TouchableOpacity style={styles.botaoVerTodosCaes} onPress={irParaCachorros} activeOpacity={0.85}>
+          <TouchableOpacity
+            style={styles.botaoVerTodosCaes}
+            onPress={irParaCachorros}
+            activeOpacity={0.85}
+          >
             <Text style={styles.botaoVerTodosCaesTexto}>
               Ver todos os cachorros
             </Text>
