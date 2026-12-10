@@ -19,13 +19,17 @@ export default function VacinasScreen({ navigation }) {
   const [modalVisivel, setModalVisivel] = useState(false);
 
   const caesDisponiveis = [
-    { id: '1', nome: 'Valentina', raca: 'Akita' },
-    { id: '2', nome: 'Noan', raca: 'Spitz Alemão' },
-    { id: '3', nome: 'Linda', raca: 'Golden Retriever' },
-    { id: '4', nome: 'Kira', raca: 'Lulu da Pomerânia' },
+    { id: '1', nome: 'Valentina', raca: 'Akita', inicial: 'V' },
+    { id: '2', nome: 'Noan', raca: 'Spitz Alemão', inicial: 'N' },
+    { id: '3', nome: 'Linda', raca: 'Golden Retriever', inicial: 'L' },
+    { id: '4', nome: 'Kira', raca: 'Lulu da Pomerânia', inicial: 'K' },
+    { id: '5', nome: 'Thor', raca: 'Pastor Alemão', inicial: 'T' },
+    { id: '6', nome: 'Mel', raca: 'Golden Retriever', inicial: 'M' },
   ];
 
-  const [caoSelecionado, setCaoSelecionado] = useState('Valentina');
+  const [caoSelecionado, setCaoSelecionado] = useState('');
+  const [seletorCaoAberto, setSeletorCaoAberto] = useState(false);
+  const [buscaCaoModal, setBuscaCaoModal] = useState('');
   const [nomeVacina, setNomeVacina] = useState('');
   const [dataAplicacao, setDataAplicacao] = useState('');
   const [dataProximaDose, setDataProximaDose] = useState('');
@@ -98,11 +102,29 @@ export default function VacinasScreen({ navigation }) {
   }
 
   function abrirModalVacina() {
+    setSeletorCaoAberto(false);
+    setBuscaCaoModal('');
     setModalVisivel(true);
   }
 
   function fecharModalVacina() {
+    setSeletorCaoAberto(false);
+    setBuscaCaoModal('');
     setModalVisivel(false);
+  }
+
+  function alternarSeletorCao() {
+    if (seletorCaoAberto === true) {
+      setSeletorCaoAberto(false);
+    } else {
+      setSeletorCaoAberto(true);
+    }
+  }
+
+  function selecionarCaoDropdown(nomeCao) {
+    setCaoSelecionado(nomeCao);
+    setBuscaCaoModal('');
+    setSeletorCaoAberto(false);
   }
 
   function aplicarMascaraData(texto) {
@@ -147,7 +169,9 @@ export default function VacinasScreen({ navigation }) {
     const aplicacaoLimpa = dataAplicacao.trim();
     const proximaLimpa = dataProximaDose.trim();
 
-    if (vacinaLimpa === '') {
+    if (caoSelecionado === '') {
+      return;
+    } else if (vacinaLimpa === '') {
       return;
     } else if (aplicacaoLimpa === '') {
       return;
@@ -180,6 +204,9 @@ export default function VacinasScreen({ navigation }) {
       }
 
       setListaVacinas(novaLista);
+      setCaoSelecionado('');
+      setSeletorCaoAberto(false);
+      setBuscaCaoModal('');
       setNomeVacina('');
       setDataAplicacao('');
       setDataProximaDose('');
@@ -214,19 +241,126 @@ export default function VacinasScreen({ navigation }) {
     }
   }
 
-  function obterEstiloChipCaoModal(nome) {
-    if (caoSelecionado === nome) {
-      return [styles.chipCaoModal, styles.chipCaoModalAtivo];
+  function obterTextoSeletorCao() {
+    if (caoSelecionado === '') {
+      return 'Selecione um cachorro...';
     } else {
-      return styles.chipCaoModal;
+      return caoSelecionado + ' • ' + obterRacaDoCao(caoSelecionado);
     }
   }
 
-  function obterEstiloTextoChipCaoModal(nome) {
-    if (caoSelecionado === nome) {
-      return [styles.chipCaoModalTexto, styles.chipCaoModalTextoAtivo];
+  function obterEstiloTextoSeletorCao() {
+    if (caoSelecionado === '') {
+      return styles.seletorPlaceholderTexto;
     } else {
-      return styles.chipCaoModalTexto;
+      return styles.seletorValorTexto;
+    }
+  }
+
+  function renderizarIconeChevronSeletor() {
+    if (seletorCaoAberto === true) {
+      return <Feather name="chevron-up" size={18} color="#6B7280" />;
+    } else {
+      return <Feather name="chevron-down" size={18} color="#6B7280" />;
+    }
+  }
+
+  function filtrarCaesDropdown() {
+    const termo = buscaCaoModal.trim().toLowerCase();
+    const filtrados = [];
+
+    for (let i = 0; i < caesDisponiveis.length; i++) {
+      const cao = caesDisponiveis[i];
+      if (termo === '') {
+        filtrados.push(cao);
+      } else {
+        const nomeMin = cao.nome.toLowerCase();
+        const racaMin = cao.raca.toLowerCase();
+        if (nomeMin.includes(termo)) {
+          filtrados.push(cao);
+        } else if (racaMin.includes(termo)) {
+          filtrados.push(cao);
+        }
+      }
+    }
+
+    return filtrados;
+  }
+
+  function renderizarCheckItemDropdown(nomeCao) {
+    if (caoSelecionado === nomeCao) {
+      return <Feather name="check" size={16} color="#D97706" />;
+    } else {
+      return null;
+    }
+  }
+
+  function obterEstiloItemDropdown(nomeCao) {
+    if (caoSelecionado === nomeCao) {
+      return [styles.dropdownItemCao, styles.dropdownItemCaoAtivo];
+    } else {
+      return styles.dropdownItemCao;
+    }
+  }
+
+  function renderizarListaItensDropdown() {
+    const caesFiltrados = filtrarCaesDropdown();
+
+    if (caesFiltrados.length === 0) {
+      return (
+        <View style={styles.dropdownVazio}>
+          <Text style={styles.dropdownVazioTexto}>Nenhum cachorro encontrado</Text>
+        </View>
+      );
+    } else {
+      return caesFiltrados.map(function (cao) {
+        return (
+          <TouchableOpacity
+            key={cao.id}
+            style={obterEstiloItemDropdown(cao.nome)}
+            onPress={() => selecionarCaoDropdown(cao.nome)}
+            activeOpacity={0.75}
+          >
+            <View style={styles.dropdownAvatarBox}>
+              <Text style={styles.dropdownAvatarTexto}>{cao.inicial}</Text>
+            </View>
+            <View style={styles.dropdownInfoCao}>
+              <Text style={styles.dropdownNomeCao}>{cao.nome}</Text>
+              <Text style={styles.dropdownRacaCao}>{cao.raca}</Text>
+            </View>
+            {renderizarCheckItemDropdown(cao.nome)}
+          </TouchableOpacity>
+        );
+      });
+    }
+  }
+
+  function renderizarPainelSeletorCao() {
+    if (seletorCaoAberto === true) {
+      return (
+        <View style={styles.dropdownPainel}>
+          <View style={styles.dropdownBuscaContainer}>
+            <Feather name="search" size={14} color="#9CA3AF" style={styles.dropdownBuscaIcone} />
+            <TextInput
+              style={styles.dropdownBuscaInput}
+              placeholder="Buscar cachorro pelo nome..."
+              placeholderTextColor="#9CA3AF"
+              value={buscaCaoModal}
+              onChangeText={setBuscaCaoModal}
+            />
+          </View>
+          <ScrollView
+            style={styles.dropdownScrollLista}
+            nestedScrollEnabled={true}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={true}
+          >
+            {renderizarListaItensDropdown()}
+          </ScrollView>
+        </View>
+      );
+    } else {
+      return null;
     }
   }
 
@@ -556,21 +690,17 @@ export default function VacinasScreen({ navigation }) {
 
               <View style={styles.campoModal}>
                 <Text style={styles.labelModal}>Selecione o Cachorro *</Text>
-                <View style={styles.gridChipsCaes}>
-                  {caesDisponiveis.map(function (cao) {
-                    return (
-                      <TouchableOpacity
-                        key={cao.id}
-                        style={obterEstiloChipCaoModal(cao.nome)}
-                        onPress={() => setCaoSelecionado(cao.nome)}
-                      >
-                        <Text style={obterEstiloTextoChipCaoModal(cao.nome)}>
-                          {cao.nome}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
+                <TouchableOpacity
+                  style={styles.botaoSeletorCao}
+                  onPress={alternarSeletorCao}
+                  activeOpacity={0.8}
+                >
+                  <Text style={obterEstiloTextoSeletorCao()} numberOfLines={1}>
+                    {obterTextoSeletorCao()}
+                  </Text>
+                  {renderizarIconeChevronSeletor()}
+                </TouchableOpacity>
+                {renderizarPainelSeletorCao()}
               </View>
 
               <View style={styles.campoModal}>
@@ -1058,31 +1188,105 @@ const styles = StyleSheet.create({
     color: '#1C1105',
     marginBottom: 6,
   },
-  gridChipsCaes: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  chipCaoModal: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 12,
+  botaoSeletorCao: {
     backgroundColor: '#FAF8F5',
     borderWidth: 1,
     borderColor: '#EFECE6',
+    borderRadius: 14,
+    height: 44,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  chipCaoModalAtivo: {
-    backgroundColor: '#FEF3C7',
-    borderColor: '#D97706',
+  seletorPlaceholderTexto: {
+    fontSize: 13,
+    color: '#9CA3AF',
+    flex: 1,
+    marginRight: 8,
   },
-  chipCaoModalTexto: {
-    fontSize: 12,
+  seletorValorTexto: {
+    fontSize: 13,
     fontWeight: '600',
+    color: '#1C1105',
+    flex: 1,
+    marginRight: 8,
+  },
+  dropdownPainel: {
+    maxHeight: 200,
+    backgroundColor: '#F8F5F0',
+    borderWidth: 1,
+    borderColor: '#EFECE6',
+    borderRadius: 14,
+    marginTop: 6,
+    overflow: 'hidden',
+  },
+  dropdownBuscaContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#EFECE6',
+    paddingHorizontal: 12,
+    height: 40,
+  },
+  dropdownBuscaIcone: {
+    marginRight: 8,
+  },
+  dropdownBuscaInput: {
+    flex: 1,
+    height: '100%',
+    fontSize: 12,
+    color: '#1C1105',
+  },
+  dropdownScrollLista: {
+    maxHeight: 158,
+  },
+  dropdownItemCao: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EFECE6',
+  },
+  dropdownItemCaoAtivo: {
+    backgroundColor: '#FEF3C7',
+  },
+  dropdownAvatarBox: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: '#EFECE6',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  dropdownAvatarTexto: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#D97706',
+  },
+  dropdownInfoCao: {
+    flex: 1,
+    paddingRight: 8,
+  },
+  dropdownNomeCao: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1C1105',
+  },
+  dropdownRacaCao: {
+    fontSize: 11,
     color: '#6B7280',
   },
-  chipCaoModalTextoAtivo: {
-    color: '#D97706',
-    fontWeight: '800',
+  dropdownVazio: {
+    paddingVertical: 18,
+    alignItems: 'center',
+  },
+  dropdownVazioTexto: {
+    fontSize: 12,
+    color: '#6B7280',
   },
   inputModal: {
     backgroundColor: '#FAF8F5',
