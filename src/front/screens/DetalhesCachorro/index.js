@@ -11,11 +11,24 @@ import {
   StyleSheet,
   StatusBar,
 } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 
 export default function DetalhesCachorroScreen({ route, navigation }) {
   function obterCaoInicial() {
-    if (route && route.params && route.params.cao) {
-      const recebido = route.params.cao;
+    let recebido = null;
+    if (route) {
+      if (route.params) {
+        if (route.params.cachorro) {
+          recebido = route.params.cachorro;
+        } else {
+          if (route.params.cao) {
+            recebido = route.params.cao;
+          }
+        }
+      }
+    }
+
+    if (recebido !== null) {
       let nascimentoPadrao = '15/03/2024';
       if (recebido.nascimento) {
         nascimentoPadrao = recebido.nascimento;
@@ -26,7 +39,9 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
       }
       let obsPadrao = 'Cão muito dócil, ativo e com acompanhamento veterinário rigorosamente em dia.';
       if (recebido.observacoes) {
-        obsPadrao = recebido.observacoes;
+        if (recebido.observacoes !== '') {
+          obsPadrao = recebido.observacoes;
+        }
       }
       let classificacaoPadrao = 'Adulto';
       if (recebido.classificacao) {
@@ -235,13 +250,23 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
   }
 
   function renderizarFotoDestaque() {
-    if (dadosCao.fotoUrl && dadosCao.fotoUrl !== '') {
-      return (
-        <Image
-          source={{ uri: dadosCao.fotoUrl }}
-          style={styles.fotoDestaqueImagem}
-        />
-      );
+    if (dadosCao.fotoUrl) {
+      if (dadosCao.fotoUrl !== '') {
+        return (
+          <Image
+            source={{ uri: dadosCao.fotoUrl }}
+            style={styles.fotoDestaqueImagem}
+          />
+        );
+      } else {
+        return (
+          <View style={styles.fotoDestaquePlaceholder}>
+            <View style={styles.avatarCirculoDestaque}>
+              <Text style={styles.avatarLetraDestaque}>{dadosCao.inicial}</Text>
+            </View>
+          </View>
+        );
+      }
     } else {
       return (
         <View style={styles.fotoDestaquePlaceholder}>
@@ -306,7 +331,7 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
       return (
         <View style={styles.painelAbaCard}>
           <View style={styles.painelAbaCabecalho}>
-            <Text style={styles.painelAbaIconeLaranja}>ℹ</Text>
+            <Feather name="info" size={18} color="#D97706" />
             <Text style={styles.painelAbaTitulo}>Informações Gerais</Text>
           </View>
 
@@ -353,7 +378,7 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
         <View style={styles.painelAbaCard}>
           <View style={styles.painelAbaCabecalhoEntre}>
             <View style={styles.painelAbaCabecalho}>
-              <Text style={styles.painelAbaIconeVerde}>💉</Text>
+              <Feather name="shield" size={18} color="#10B981" />
               <Text style={styles.painelAbaTitulo}>Vacinas</Text>
             </View>
 
@@ -362,7 +387,8 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
               onPress={abrirModalVacina}
               activeOpacity={0.85}
             >
-              <Text style={styles.botaoRegistrarTexto}>＋ Registar Vacina</Text>
+              <Feather name="plus" size={14} color="#FFFFFF" />
+              <Text style={styles.botaoRegistrarTexto}>Registar Vacina</Text>
             </TouchableOpacity>
           </View>
 
@@ -396,7 +422,7 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
         <View style={styles.painelAbaCard}>
           <View style={styles.painelAbaCabecalhoEntre}>
             <View style={styles.painelAbaCabecalho}>
-              <Text style={styles.painelAbaIconeLaranja}>♥</Text>
+              <Feather name="heart" size={18} color="#D97706" />
               <Text style={styles.painelAbaTitulo}>Ciclo Reprodutivo</Text>
             </View>
           </View>
@@ -423,7 +449,7 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
         <View style={styles.painelAbaCard}>
           <View style={styles.painelAbaCabecalhoEntre}>
             <View style={styles.painelAbaCabecalho}>
-              <Text style={styles.painelAbaIconeRosa}>♥</Text>
+              <Feather name="heart" size={18} color="#EC4899" />
               <Text style={styles.painelAbaTitulo}>Histórico de Ninhadas</Text>
             </View>
           </View>
@@ -458,7 +484,7 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
           onPress={voltarParaLista}
           activeOpacity={0.75}
         >
-          <Text style={styles.iconeSetaVoltar}>←</Text>
+          <Feather name="arrow-left" size={20} color="#1C1105" />
         </TouchableOpacity>
 
         <Text style={styles.tituloHeaderTopo}>Detalhes do Cachorro</Text>
@@ -475,7 +501,8 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
           onPress={voltarParaLista}
           activeOpacity={0.75}
         >
-          <Text style={styles.linkVoltarListaTexto}>← Voltar para lista</Text>
+          <Feather name="arrow-left" size={14} color="#6B7280" />
+          <Text style={styles.linkVoltarListaTexto}>Voltar para lista</Text>
         </TouchableOpacity>
 
         <View style={styles.cardPerfilPrincipal}>
@@ -485,24 +512,6 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
             <View style={styles.grupoNomeBadge}>
               <Text style={styles.nomeDestaque}>{dadosCao.nome}</Text>
               {renderizarBadgeSexo()}
-            </View>
-
-            <View style={styles.grupoIconesAcao}>
-              <TouchableOpacity
-                style={styles.botaoIconeSecundario}
-                onPress={abrirModalEditar}
-                activeOpacity={0.75}
-              >
-                <Text style={styles.iconeAcaoTexto}>✎</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.botaoIconeExcluir}
-                onPress={abrirModalExcluir}
-                activeOpacity={0.75}
-              >
-                <Text style={styles.iconeExcluirTexto}>🗑</Text>
-              </TouchableOpacity>
             </View>
           </View>
 
@@ -541,7 +550,8 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
               onPress={abrirModalVacina}
               activeOpacity={0.85}
             >
-              <Text style={styles.botaoPrimarioLaranjaTexto}>＋ Registar Vacina</Text>
+              <Feather name="plus" size={16} color="#FFFFFF" />
+              <Text style={styles.botaoPrimarioLaranjaTexto}>Registar Vacina</Text>
             </TouchableOpacity>
 
             <View style={styles.botoesSecundariosLinha}>
@@ -550,6 +560,7 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
                 onPress={abrirModalEditar}
                 activeOpacity={0.85}
               >
+                <Feather name="edit-2" size={14} color="#1C1105" />
                 <Text style={styles.botaoSecundarioCastanhoTexto}>Editar Cão</Text>
               </TouchableOpacity>
 
@@ -558,6 +569,7 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
                 onPress={abrirModalExcluir}
                 activeOpacity={0.85}
               >
+                <Feather name="trash-2" size={14} color="#EF4444" />
                 <Text style={styles.botaoSecundarioExcluirTexto}>Excluir</Text>
               </TouchableOpacity>
             </View>
@@ -612,7 +624,7 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitulo}>Registar Vacina</Text>
               <TouchableOpacity onPress={fecharModalVacina}>
-                <Text style={styles.modalFechar}>✕</Text>
+                <Feather name="x" size={20} color="#6B7280" />
               </TouchableOpacity>
             </View>
 
@@ -690,7 +702,7 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitulo}>Editar Cachorro</Text>
               <TouchableOpacity onPress={fecharModalEditar}>
-                <Text style={styles.modalFechar}>✕</Text>
+                <Feather name="x" size={20} color="#6B7280" />
               </TouchableOpacity>
             </View>
 
@@ -767,7 +779,7 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
         <View style={styles.modalOverlay}>
           <View style={styles.modalCardCentralizado}>
             <View style={styles.iconeAlertaCirculo}>
-              <Text style={styles.iconeAlertaSimbolo}>!</Text>
+              <Feather name="alert-triangle" size={26} color="#EF4444" />
             </View>
             <Text style={styles.modalTitulo}>Excluir Cachorro</Text>
             <Text style={styles.modalSubtituloConfirmacao}>
@@ -841,6 +853,9 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   linkVoltarLista: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     alignSelf: 'flex-start',
     marginBottom: 14,
   },
@@ -1039,8 +1054,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#D97706',
     borderRadius: 14,
     paddingVertical: 13,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
   },
   botaoPrimarioLaranjaTexto: {
     fontSize: 13,
@@ -1058,8 +1075,10 @@ const styles = StyleSheet.create({
     borderColor: '#EFECE6',
     borderRadius: 14,
     paddingVertical: 11,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
   },
   botaoSecundarioCastanhoTexto: {
     fontSize: 12,
@@ -1073,8 +1092,10 @@ const styles = StyleSheet.create({
     borderColor: '#FCA5A5',
     borderRadius: 14,
     paddingVertical: 11,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
   },
   botaoSecundarioExcluirTexto: {
     fontSize: 12,
@@ -1184,6 +1205,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
   },
   botaoRegistrarTexto: {
     color: '#FFFFFF',

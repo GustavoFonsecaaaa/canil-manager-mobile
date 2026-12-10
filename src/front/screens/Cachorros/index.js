@@ -10,7 +10,10 @@ import {
   Modal,
   StyleSheet,
   StatusBar,
+  Alert,
 } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 
 export default function CachorrosScreen({ navigation }) {
   const [menuAberto, setMenuAberto] = useState(false);
@@ -22,7 +25,9 @@ export default function CachorrosScreen({ navigation }) {
   const [novaRaca, setNovaRaca] = useState('');
   const [novoSexo, setNovoSexo] = useState('Macho');
   const [novaIdade, setNovaIdade] = useState('');
+  const [novaDataNascimento, setNovaDataNascimento] = useState('');
   const [novaClassificacao, setNovaClassificacao] = useState('Adulto');
+  const [novasObservacoes, setNovasObservacoes] = useState('');
   const [novaFotoUrl, setNovaFotoUrl] = useState('');
 
   const [listaCaes, setListaCaes] = useState([
@@ -35,6 +40,7 @@ export default function CachorrosScreen({ navigation }) {
       classificacao: 'Adulto',
       inicial: 'V',
       fotoUrl: '',
+      observacoes: 'Matriz exemplar, temperamento calmo e vacinação em dia.',
     },
     {
       id: '2',
@@ -45,6 +51,7 @@ export default function CachorrosScreen({ navigation }) {
       classificacao: 'Adulto',
       inicial: 'N',
       fotoUrl: 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&q=80&w=200',
+      observacoes: 'Muito ativo, pelagem cuidada mensalmente e sociável.',
     },
     {
       id: '3',
@@ -55,6 +62,7 @@ export default function CachorrosScreen({ navigation }) {
       classificacao: 'Adulto',
       inicial: 'L',
       fotoUrl: 'https://images.unsplash.com/photo-1552053831-71594a27632d?auto=format&fit=crop&q=80&w=200',
+      observacoes: 'Excelente temperamento, acompanhamento veterinário semestral.',
     },
     {
       id: '4',
@@ -65,6 +73,7 @@ export default function CachorrosScreen({ navigation }) {
       classificacao: 'Filhote',
       inicial: 'K',
       fotoUrl: '',
+      observacoes: 'Filhote em fase de adaptação alimentar, vermifugação em dia.',
     },
   ]);
 
@@ -102,18 +111,103 @@ export default function CachorrosScreen({ navigation }) {
     setNovaClassificacao(classificacaoEscolhida);
   }
 
+  function formatarDataNascimento(texto) {
+    const apenasNumeros = texto.replace(/\D/g, '');
+    if (apenasNumeros.length <= 2) {
+      return apenasNumeros;
+    } else {
+      if (apenasNumeros.length <= 4) {
+        return apenasNumeros.slice(0, 2) + '/' + apenasNumeros.slice(2);
+      } else {
+        return (
+          apenasNumeros.slice(0, 2) +
+          '/' +
+          apenasNumeros.slice(2, 4) +
+          '/' +
+          apenasNumeros.slice(4, 8)
+        );
+      }
+    }
+  }
+
+  function aoAlterarDataNascimento(texto) {
+    const dataFormatada = formatarDataNascimento(texto);
+    setNovaDataNascimento(dataFormatada);
+  }
+
+  async function selecionarFotoGaleria() {
+    const permissao = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (permissao.granted === false) {
+      Alert.alert(
+        'Permissão necessária',
+        'Permita o acesso à galeria para escolher uma foto para o cachorro.'
+      );
+      return;
+    } else {
+      const resultado = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+
+      if (resultado.canceled === false) {
+        if (resultado.assets) {
+          if (resultado.assets.length > 0) {
+            setNovaFotoUrl(resultado.assets[0].uri);
+          }
+        }
+      }
+    }
+  }
+
+  function removerFotoSelecionada() {
+    setNovaFotoUrl('');
+  }
+
+  function renderizarPreviewFotoModal() {
+    if (novaFotoUrl !== '') {
+      return (
+        <View style={styles.previewFotoContainer}>
+          <Image source={{ uri: novaFotoUrl }} style={styles.previewFotoImagem} />
+          <TouchableOpacity
+            style={styles.botaoRemoverFoto}
+            onPress={removerFotoSelecionada}
+            activeOpacity={0.8}
+          >
+            <Feather name="trash-2" size={14} color="#EF4444" />
+            <Text style={styles.botaoRemoverFotoTexto}>Remover foto</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    } else {
+      return null;
+    }
+  }
+
   function cadastrarNovoCao() {
     const nomeLimpo = novoNome.trim();
     const racaLimpa = novaRaca.trim();
     const idadeLimpa = novaIdade.trim();
+    const nascimentoLimpo = novaDataNascimento.trim();
+    const observacoesLimpas = novasObservacoes.trim();
 
-    if (nomeLimpo === '' || racaLimpa === '') {
+    if (nomeLimpo === '') {
       return;
+    } else {
+      if (racaLimpa === '') {
+        return;
+      }
     }
 
     let idadeFinal = '1 ano';
     if (idadeLimpa !== '') {
       idadeFinal = idadeLimpa;
+    }
+
+    let nascimentoFinal = 'Não informado';
+    if (nascimentoLimpo !== '') {
+      nascimentoFinal = nascimentoLimpo;
     }
 
     const primeiraLetra = nomeLimpo.charAt(0).toUpperCase();
@@ -122,10 +216,12 @@ export default function CachorrosScreen({ navigation }) {
       nome: nomeLimpo,
       raca: racaLimpa,
       idade: idadeFinal,
+      nascimento: nascimentoFinal,
       sexo: novoSexo,
       classificacao: novaClassificacao,
       inicial: primeiraLetra,
-      fotoUrl: novaFotoUrl.trim(),
+      fotoUrl: novaFotoUrl,
+      observacoes: observacoesLimpas,
     };
 
     const novaLista = [];
@@ -138,6 +234,8 @@ export default function CachorrosScreen({ navigation }) {
     setNovoNome('');
     setNovaRaca('');
     setNovaIdade('');
+    setNovaDataNascimento('');
+    setNovasObservacoes('');
     setNovaFotoUrl('');
     setModalVisivel(false);
   }
@@ -307,8 +405,10 @@ export default function CachorrosScreen({ navigation }) {
         }
       }
 
-      if (passaFiltroCategoria === true && passaBusca === true) {
-        resultado.push(cao);
+      if (passaFiltroCategoria === true) {
+        if (passaBusca === true) {
+          resultado.push(cao);
+        }
       }
     }
 
@@ -322,7 +422,7 @@ export default function CachorrosScreen({ navigation }) {
       return (
         <View style={styles.emptyStateContainer}>
           <View style={styles.emptyStateIconeCirculo}>
-            <Text style={styles.emptyStateIconeTexto}>🐾</Text>
+            <Feather name="search" size={24} color="#D97706" />
           </View>
           <Text style={styles.emptyStateTitulo}>Nenhum cachorro encontrado</Text>
           <Text style={styles.emptyStateSubtitulo}>
@@ -333,26 +433,28 @@ export default function CachorrosScreen({ navigation }) {
     } else {
       return (
         <View style={styles.listaCards}>
-          {caesFiltrados.map(function (cao) {
+          {caesFiltrados.map(function (item) {
             return (
               <TouchableOpacity
-                key={cao.id}
+                key={item.id}
                 style={styles.cardCao}
-                onPress={() => navigation.navigate('DetalhesCachorro', { cao })}
+                onPress={function () {
+                  navigation.navigate('DetalhesCachorro', { cachorro: item });
+                }}
                 activeOpacity={0.8}
               >
-                {renderizarAvatar(cao)}
+                {renderizarAvatar(item)}
 
                 <View style={styles.infoCentral}>
-                  <Text style={styles.nomeCao}>{cao.nome}</Text>
+                  <Text style={styles.nomeCao}>{item.nome}</Text>
                   <Text style={styles.detalhesSecundarios}>
-                    {cao.raca} • {cao.idade}
+                    {item.raca} • {item.idade}
                   </Text>
                 </View>
 
                 <View style={styles.tagsColunaDireita}>
-                  {renderizarTagSexo(cao.sexo)}
-                  {renderizarTagClassificacao(cao.classificacao)}
+                  {renderizarTagSexo(item.sexo)}
+                  {renderizarTagClassificacao(item.classificacao)}
                 </View>
               </TouchableOpacity>
             );
@@ -404,13 +506,13 @@ export default function CachorrosScreen({ navigation }) {
             onPress={abrirModalNovoCao}
             activeOpacity={0.85}
           >
-            <Text style={styles.botaoNovoCaoIcone}>＋</Text>
+            <Feather name="plus" size={16} color="#FFFFFF" />
             <Text style={styles.botaoNovoCaoTexto}>Cadastrar Novo Cão</Text>
           </TouchableOpacity>
         </View>
 
         <View style={styles.barraBuscaContainer}>
-          <Text style={styles.iconeBusca}>🔍</Text>
+          <Feather name="search" size={16} color="#9CA3AF" style={styles.iconeBusca} />
           <TextInput
             style={styles.inputBusca}
             placeholder="Buscar por nome ou raça..."
@@ -475,108 +577,140 @@ export default function CachorrosScreen({ navigation }) {
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitulo}>Novo Cachorro</Text>
               <TouchableOpacity onPress={fecharModalNovoCao}>
-                <Text style={styles.modalFecharTexto}>✕</Text>
+                <Feather name="x" size={20} color="#6B7280" />
               </TouchableOpacity>
             </View>
 
-            <View style={styles.campoModal}>
-              <Text style={styles.labelModal}>Nome do Cão *</Text>
-              <TextInput
-                style={styles.inputModal}
-                placeholder="Ex: Thor"
-                placeholderTextColor="#9CA3AF"
-                value={novoNome}
-                onChangeText={setNovoNome}
-              />
-            </View>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              <View style={styles.campoModal}>
+                <Text style={styles.labelModal}>Nome do Cão *</Text>
+                <TextInput
+                  style={styles.inputModal}
+                  placeholder="Ex: Thor"
+                  placeholderTextColor="#9CA3AF"
+                  value={novoNome}
+                  onChangeText={setNovoNome}
+                />
+              </View>
 
-            <View style={styles.campoModal}>
-              <Text style={styles.labelModal}>Raça *</Text>
-              <TextInput
-                style={styles.inputModal}
-                placeholder="Ex: Golden Retriever"
-                placeholderTextColor="#9CA3AF"
-                value={novaRaca}
-                onChangeText={setNovaRaca}
-              />
-            </View>
+              <View style={styles.campoModal}>
+                <Text style={styles.labelModal}>Raça *</Text>
+                <TextInput
+                  style={styles.inputModal}
+                  placeholder="Ex: Golden Retriever"
+                  placeholderTextColor="#9CA3AF"
+                  value={novaRaca}
+                  onChangeText={setNovaRaca}
+                />
+              </View>
 
-            <View style={styles.campoModal}>
-              <Text style={styles.labelModal}>Idade</Text>
-              <TextInput
-                style={styles.inputModal}
-                placeholder="Ex: 2 anos ou 4 meses"
-                placeholderTextColor="#9CA3AF"
-                value={novaIdade}
-                onChangeText={setNovaIdade}
-              />
-            </View>
+              <View style={styles.campoModal}>
+                <Text style={styles.labelModal}>Data de Nascimento</Text>
+                <TextInput
+                  style={styles.inputModal}
+                  placeholder="DD/MM/AAAA"
+                  placeholderTextColor="#9CA3AF"
+                  keyboardType="numeric"
+                  maxLength={10}
+                  value={novaDataNascimento}
+                  onChangeText={aoAlterarDataNascimento}
+                />
+              </View>
 
-            <View style={styles.campoModal}>
-              <Text style={styles.labelModal}>Sexo *</Text>
-              <View style={styles.seletoresLinha}>
+              <View style={styles.campoModal}>
+                <Text style={styles.labelModal}>Idade</Text>
+                <TextInput
+                  style={styles.inputModal}
+                  placeholder="Ex: 2 anos ou 4 meses"
+                  placeholderTextColor="#9CA3AF"
+                  value={novaIdade}
+                  onChangeText={setNovaIdade}
+                />
+              </View>
+
+              <View style={styles.campoModal}>
+                <Text style={styles.labelModal}>Sexo *</Text>
+                <View style={styles.seletoresLinha}>
+                  <TouchableOpacity
+                    style={obterEstiloBotaoSexoModal('Macho')}
+                    onPress={() => selecionarSexoNovoCao('Macho')}
+                  >
+                    <Text style={obterEstiloTextoSexoModal('Macho')}>Macho</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={obterEstiloBotaoSexoModal('Fêmea')}
+                    onPress={() => selecionarSexoNovoCao('Fêmea')}
+                  >
+                    <Text style={obterEstiloTextoSexoModal('Fêmea')}>Fêmea</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              <View style={styles.campoModal}>
+                <Text style={styles.labelModal}>Classificação *</Text>
+                <View style={styles.seletoresLinha}>
+                  <TouchableOpacity
+                    style={obterEstiloBotaoClassificacaoModal('Adulto')}
+                    onPress={() => selecionarClassificacaoNovoCao('Adulto')}
+                  >
+                    <Text style={obterEstiloTextoClassificacaoModal('Adulto')}>Adulto</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={obterEstiloBotaoClassificacaoModal('Filhote')}
+                    onPress={() => selecionarClassificacaoNovoCao('Filhote')}
+                  >
+                    <Text style={obterEstiloTextoClassificacaoModal('Filhote')}>Filhote</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              <View style={styles.campoModal}>
+                <Text style={styles.labelModal}>Observações</Text>
+                <TextInput
+                  style={styles.inputModal}
+                  placeholder="Vacinas, temperamento, cuidados..."
+                  placeholderTextColor="#9CA3AF"
+                  value={novasObservacoes}
+                  onChangeText={setNovasObservacoes}
+                />
+              </View>
+
+              <View style={styles.campoModal}>
+                <Text style={styles.labelModal}>Foto do Cachorro</Text>
                 <TouchableOpacity
-                  style={obterEstiloBotaoSexoModal('Macho')}
-                  onPress={() => selecionarSexoNovoCao('Macho')}
+                  style={styles.botaoGaleriaModal}
+                  onPress={selecionarFotoGaleria}
+                  activeOpacity={0.85}
                 >
-                  <Text style={obterEstiloTextoSexoModal('Macho')}>Macho</Text>
+                  <Feather name="image" size={16} color="#D97706" />
+                  <Text style={styles.botaoGaleriaModalTexto}>
+                    Selecionar Foto da Galeria
+                  </Text>
+                </TouchableOpacity>
+                {renderizarPreviewFotoModal()}
+              </View>
+
+              <View style={styles.modalBotoesLinha}>
+                <TouchableOpacity
+                  style={styles.botaoCancelarModal}
+                  onPress={fecharModalNovoCao}
+                >
+                  <Text style={styles.botaoCancelarModalTexto}>Cancelar</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={obterEstiloBotaoSexoModal('Fêmea')}
-                  onPress={() => selecionarSexoNovoCao('Fêmea')}
+                  style={styles.botaoSalvarModal}
+                  onPress={cadastrarNovoCao}
                 >
-                  <Text style={obterEstiloTextoSexoModal('Fêmea')}>Fêmea</Text>
+                  <Text style={styles.botaoSalvarModalTexto}>Cadastrar</Text>
                 </TouchableOpacity>
               </View>
-            </View>
-
-            <View style={styles.campoModal}>
-              <Text style={styles.labelModal}>Classificação *</Text>
-              <View style={styles.seletoresLinha}>
-                <TouchableOpacity
-                  style={obterEstiloBotaoClassificacaoModal('Adulto')}
-                  onPress={() => selecionarClassificacaoNovoCao('Adulto')}
-                >
-                  <Text style={obterEstiloTextoClassificacaoModal('Adulto')}>Adulto</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={obterEstiloBotaoClassificacaoModal('Filhote')}
-                  onPress={() => selecionarClassificacaoNovoCao('Filhote')}
-                >
-                  <Text style={obterEstiloTextoClassificacaoModal('Filhote')}>Filhote</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            <View style={styles.campoModal}>
-              <Text style={styles.labelModal}>URL da Foto (opcional)</Text>
-              <TextInput
-                style={styles.inputModal}
-                placeholder="https://..."
-                placeholderTextColor="#9CA3AF"
-                autoCapitalize="none"
-                value={novaFotoUrl}
-                onChangeText={setNovaFotoUrl}
-              />
-            </View>
-
-            <View style={styles.modalBotoesLinha}>
-              <TouchableOpacity
-                style={styles.botaoCancelarModal}
-                onPress={fecharModalNovoCao}
-              >
-                <Text style={styles.botaoCancelarModalTexto}>Cancelar</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.botaoSalvarModal}
-                onPress={cadastrarNovoCao}
-              >
-                <Text style={styles.botaoSalvarModalTexto}>Cadastrar</Text>
-              </TouchableOpacity>
-            </View>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -906,6 +1040,7 @@ const styles = StyleSheet.create({
     padding: 24,
     borderWidth: 1,
     borderColor: '#EFECE6',
+    maxHeight: '88%',
   },
   modalHeader: {
     flexDirection: 'row',
@@ -1002,5 +1137,55 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  botaoGaleriaModal: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#D97706',
+    borderRadius: 14,
+    height: 44,
+    paddingHorizontal: 14,
+  },
+  botaoGaleriaModalTexto: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#D97706',
+  },
+  previewFotoContainer: {
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#FAF8F5',
+    borderWidth: 1,
+    borderColor: '#EFECE6',
+    borderRadius: 14,
+    padding: 10,
+  },
+  previewFotoImagem: {
+    width: 60,
+    height: 60,
+    borderRadius: 12,
+    backgroundColor: '#EFECE6',
+  },
+  botaoRemoverFoto: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  botaoRemoverFotoTexto: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#EF4444',
   },
 });
