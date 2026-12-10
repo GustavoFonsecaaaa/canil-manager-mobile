@@ -117,6 +117,11 @@ export default function VacinasScreen({ navigation }) {
     navigation.navigate('Maternidade');
   }
 
+  function irParaRacoes() {
+    setMenuAberto(false);
+    navigation.navigate('Racoes');
+  }
+
   function abrirModalVacina() {
     setSeletorCaoAberto(false);
     setBuscaCaoModal('');
@@ -529,7 +534,7 @@ export default function VacinasScreen({ navigation }) {
           <TouchableOpacity style={styles.menuItemAtivo} onPress={alternarMenu}>
             <Text style={styles.menuItemTextoAtivo}>Vacinas</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.menuItem} onPress={alternarMenu}>
+          <TouchableOpacity style={styles.menuItem} onPress={irParaRacoes}>
             <Text style={styles.menuItemTexto}>Rações</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.menuItemPerfil} onPress={irParaPerfil}>
