@@ -26,7 +26,7 @@ export default function PerfilScreen({ route, navigation }) {
   }
 
   function voltarParaDashboard() {
-    navigation.navigate('Dashboard');
+    navigation.navigate('MainTabs', { screen: 'Dashboard' });
   }
 
   function sairDaConta() {

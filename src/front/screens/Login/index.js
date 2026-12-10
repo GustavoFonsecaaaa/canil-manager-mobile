@@ -56,7 +56,7 @@ export default function LoginScreen({ navigation }) {
     } else {
       exibirToast('Login realizado com sucesso! Redirecionando...', 'sucesso');
       setTimeout(function () {
-        navigation.replace('Dashboard');
+        navigation.replace('MainTabs');
       }, 1000);
     }
   }

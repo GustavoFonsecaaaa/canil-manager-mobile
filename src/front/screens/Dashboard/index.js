@@ -381,7 +381,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 16,
     paddingTop: 22,
-    paddingBottom: 36,
+    paddingBottom: 90,
   },
   cabecalhoPagina: {
     marginBottom: 22,

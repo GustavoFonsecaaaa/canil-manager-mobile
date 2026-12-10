@@ -137,7 +137,7 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
   ]);
 
   function voltarParaLista() {
-    navigation.navigate('Cachorros');
+    navigation.navigate('MainTabs', { screen: 'Cachorros' });
   }
 
   function selecionarAba(novaAba) {
@@ -175,7 +175,7 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
 
   function confirmarExclusaoCao() {
     setModalExcluirVisivel(false);
-    navigation.navigate('Cachorros');
+    navigation.navigate('MainTabs', { screen: 'Cachorros' });
   }
 
   function salvarEdicaoCao() {
@@ -545,7 +545,7 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
           <View style={styles.botoesAcaoRapidaContainer}>
             <TouchableOpacity
               style={styles.botaoPrimarioLaranja}
-              onPress={() => navigation.navigate('Vacinas')}
+              onPress={() => navigation.navigate('MainTabs', { screen: 'Vacinas' })}
               activeOpacity={0.85}
             >
               <Feather name="plus" size={15} color="#FFFFFF" />

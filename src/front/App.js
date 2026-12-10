@@ -1,6 +1,8 @@
 import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { Feather } from '@expo/vector-icons';
 
 import ApresentacaoScreen from './screens/Apresentacao';
 import LoginScreen from './screens/Login';
@@ -14,6 +16,77 @@ import RacoesScreen from './screens/Racoes';
 import PerfilScreen from './screens/Perfil';
 
 const Stack = createNativeStackNavigator();
+const Tab = createBottomTabNavigator();
+
+function obterIconeAba(nomeRota) {
+  if (nomeRota === 'Dashboard') {
+    return 'home';
+  } else if (nomeRota === 'Cachorros') {
+    return 'heart';
+  } else if (nomeRota === 'Vacinas') {
+    return 'shield';
+  } else if (nomeRota === 'Maternidade') {
+    return 'users';
+  } else {
+    return 'package';
+  }
+}
+
+function MainTabs() {
+  return (
+    <Tab.Navigator
+      screenOptions={function ({ route }) {
+        return {
+          headerShown: false,
+          tabBarActiveTintColor: '#D97706',
+          tabBarInactiveTintColor: '#78716C',
+          tabBarStyle: {
+            backgroundColor: '#F8F5F0',
+            borderTopWidth: 1,
+            borderTopColor: '#EFECE6',
+            height: 64,
+            paddingBottom: 8,
+            paddingTop: 6,
+          },
+          tabBarLabelStyle: {
+            fontSize: 11,
+            fontWeight: '700',
+          },
+          tabBarIcon: function ({ color, size }) {
+            const iconeNome = obterIconeAba(route.name);
+            return <Feather name={iconeNome} size={size} color={color} />;
+          },
+        };
+      }}
+    >
+      <Tab.Screen
+        name="Dashboard"
+        component={DashboardScreen}
+        options={{ tabBarLabel: 'Início' }}
+      />
+      <Tab.Screen
+        name="Cachorros"
+        component={CachorrosScreen}
+        options={{ tabBarLabel: 'Cães' }}
+      />
+      <Tab.Screen
+        name="Vacinas"
+        component={VacinasScreen}
+        options={{ tabBarLabel: 'Vacinas' }}
+      />
+      <Tab.Screen
+        name="Maternidade"
+        component={MaternidadeScreen}
+        options={{ tabBarLabel: 'Ninhadas' }}
+      />
+      <Tab.Screen
+        name="Racoes"
+        component={RacoesScreen}
+        options={{ tabBarLabel: 'Rações' }}
+      />
+    </Tab.Navigator>
+  );
+}
 
 export default function App() {
   return (
@@ -27,12 +100,8 @@ export default function App() {
         <Stack.Screen name="Apresentacao" component={ApresentacaoScreen} />
         <Stack.Screen name="Login" component={LoginScreen} />
         <Stack.Screen name="Cadastro" component={CadastroScreen} />
-        <Stack.Screen name="Dashboard" component={DashboardScreen} />
-        <Stack.Screen name="Cachorros" component={CachorrosScreen} />
+        <Stack.Screen name="MainTabs" component={MainTabs} />
         <Stack.Screen name="DetalhesCachorro" component={DetalhesCachorroScreen} />
-        <Stack.Screen name="Maternidade" component={MaternidadeScreen} />
-        <Stack.Screen name="Vacinas" component={VacinasScreen} />
-        <Stack.Screen name="Racoes" component={RacoesScreen} />
         <Stack.Screen name="Perfil" component={PerfilScreen} />
       </Stack.Navigator>
     </NavigationContainer>
