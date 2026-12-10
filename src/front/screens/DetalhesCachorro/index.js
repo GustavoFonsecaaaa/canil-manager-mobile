@@ -15,20 +15,17 @@ import { Feather } from '@expo/vector-icons';
 
 export default function DetalhesCachorroScreen({ route, navigation }) {
   function obterCaoInicial() {
-    let recebido = null;
+    let possuiCao = false;
     if (route) {
       if (route.params) {
-        if (route.params.cachorro) {
-          recebido = route.params.cachorro;
-        } else {
-          if (route.params.cao) {
-            recebido = route.params.cao;
-          }
+        if (route.params.cao) {
+          possuiCao = true;
         }
       }
     }
 
-    if (recebido !== null) {
+    if (possuiCao === true) {
+      const recebido = route.params.cao;
       let nascimentoPadrao = '15/03/2024';
       if (recebido.nascimento) {
         nascimentoPadrao = recebido.nascimento;
@@ -39,9 +36,7 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
       }
       let obsPadrao = 'Cão muito dócil, ativo e com acompanhamento veterinário rigorosamente em dia.';
       if (recebido.observacoes) {
-        if (recebido.observacoes !== '') {
-          obsPadrao = recebido.observacoes;
-        }
+        obsPadrao = recebido.observacoes;
       }
       let classificacaoPadrao = 'Adulto';
       if (recebido.classificacao) {
@@ -50,6 +45,10 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
       let idadePadrao = '2 anos';
       if (recebido.idade) {
         idadePadrao = recebido.idade;
+      }
+      let fotoPadrao = '';
+      if (recebido.fotoUrl) {
+        fotoPadrao = recebido.fotoUrl;
       }
 
       return {
@@ -62,7 +61,7 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
         peso: pesoPadrao,
         classificacao: classificacaoPadrao,
         inicial: recebido.inicial,
-        fotoUrl: recebido.fotoUrl,
+        fotoUrl: fotoPadrao,
         observacoes: obsPadrao,
       };
     } else {
@@ -183,90 +182,89 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
     const nomeLimpo = editNome.trim();
     const racaLimpa = editRaca.trim();
 
-    if (nomeLimpo === '' || racaLimpa === '') {
+    if (nomeLimpo === '') {
       return;
+    } else if (racaLimpa === '') {
+      return;
+    } else {
+      const novaInicial = nomeLimpo.charAt(0).toUpperCase();
+      setDadosCao({
+        id: dadosCao.id,
+        nome: nomeLimpo,
+        raca: racaLimpa,
+        sexo: dadosCao.sexo,
+        idade: editIdade.trim(),
+        nascimento: dadosCao.nascimento,
+        peso: editPeso.trim(),
+        classificacao: dadosCao.classificacao,
+        inicial: novaInicial,
+        fotoUrl: dadosCao.fotoUrl,
+        observacoes: editObs.trim(),
+      });
+      setModalEditarVisivel(false);
     }
-
-    const novaInicial = nomeLimpo.charAt(0).toUpperCase();
-    setDadosCao({
-      id: dadosCao.id,
-      nome: nomeLimpo,
-      raca: racaLimpa,
-      sexo: dadosCao.sexo,
-      idade: editIdade.trim(),
-      nascimento: dadosCao.nascimento,
-      peso: editPeso.trim(),
-      classificacao: dadosCao.classificacao,
-      inicial: novaInicial,
-      fotoUrl: dadosCao.fotoUrl,
-      observacoes: editObs.trim(),
-    });
-    setModalEditarVisivel(false);
   }
 
   function salvarNovaVacina() {
     const nomeLimpo = nomeVacina.trim();
     if (nomeLimpo === '') {
       return;
+    } else {
+      let protecaoTexto = 'Imunização preventiva';
+      if (descVacina.trim() !== '') {
+        protecaoTexto = descVacina.trim();
+      }
+
+      let doseAplicada = '31/10/2026';
+      if (dataUltimaDose.trim() !== '') {
+        doseAplicada = dataUltimaDose.trim();
+      }
+
+      let doseFutura = '31/10/2027';
+      if (dataProximaDose.trim() !== '') {
+        doseFutura = dataProximaDose.trim();
+      }
+
+      const novaVacina = {
+        id: String(listaVacinas.length + 1),
+        nome: nomeLimpo,
+        protecao: protecaoTexto,
+        ultimaDose: doseAplicada,
+        proximaDose: doseFutura,
+        status: 'Em dia',
+      };
+
+      const copia = [];
+      for (let i = 0; i < listaVacinas.length; i++) {
+        copia.push(listaVacinas[i]);
+      }
+      copia.push(novaVacina);
+
+      setListaVacinas(copia);
+      setNomeVacina('');
+      setDescVacina('');
+      setDataUltimaDose('');
+      setDataProximaDose('');
+      setModalVacinaVisivel(false);
+      setAbaAtiva('vacinas');
     }
-
-    let protecaoTexto = 'Imunização preventiva';
-    if (descVacina.trim() !== '') {
-      protecaoTexto = descVacina.trim();
-    }
-
-    let doseAplicada = '31/10/2026';
-    if (dataUltimaDose.trim() !== '') {
-      doseAplicada = dataUltimaDose.trim();
-    }
-
-    let doseFutura = '31/10/2027';
-    if (dataProximaDose.trim() !== '') {
-      doseFutura = dataProximaDose.trim();
-    }
-
-    const novaVacina = {
-      id: String(listaVacinas.length + 1),
-      nome: nomeLimpo,
-      protecao: protecaoTexto,
-      ultimaDose: doseAplicada,
-      proximaDose: doseFutura,
-      status: 'Em dia',
-    };
-
-    const copia = [];
-    for (let i = 0; i < listaVacinas.length; i++) {
-      copia.push(listaVacinas[i]);
-    }
-    copia.push(novaVacina);
-
-    setListaVacinas(copia);
-    setNomeVacina('');
-    setDescVacina('');
-    setDataUltimaDose('');
-    setDataProximaDose('');
-    setModalVacinaVisivel(false);
-    setAbaAtiva('vacinas');
   }
 
   function renderizarFotoDestaque() {
+    let possuiFoto = false;
     if (dadosCao.fotoUrl) {
       if (dadosCao.fotoUrl !== '') {
-        return (
-          <Image
-            source={{ uri: dadosCao.fotoUrl }}
-            style={styles.fotoDestaqueImagem}
-          />
-        );
-      } else {
-        return (
-          <View style={styles.fotoDestaquePlaceholder}>
-            <View style={styles.avatarCirculoDestaque}>
-              <Text style={styles.avatarLetraDestaque}>{dadosCao.inicial}</Text>
-            </View>
-          </View>
-        );
+        possuiFoto = true;
       }
+    }
+
+    if (possuiFoto === true) {
+      return (
+        <Image
+          source={{ uri: dadosCao.fotoUrl }}
+          style={styles.fotoDestaqueImagem}
+        />
+      );
     } else {
       return (
         <View style={styles.fotoDestaquePlaceholder}>
@@ -387,7 +385,7 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
               onPress={abrirModalVacina}
               activeOpacity={0.85}
             >
-              <Feather name="plus" size={14} color="#FFFFFF" />
+              <Feather name="plus" size={13} color="#FFFFFF" />
               <Text style={styles.botaoRegistrarTexto}>Registar Vacina</Text>
             </TouchableOpacity>
           </View>
@@ -550,7 +548,7 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
               onPress={abrirModalVacina}
               activeOpacity={0.85}
             >
-              <Feather name="plus" size={16} color="#FFFFFF" />
+              <Feather name="plus" size={15} color="#FFFFFF" />
               <Text style={styles.botaoPrimarioLaranjaTexto}>Registar Vacina</Text>
             </TouchableOpacity>
 
@@ -779,7 +777,7 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
         <View style={styles.modalOverlay}>
           <View style={styles.modalCardCentralizado}>
             <View style={styles.iconeAlertaCirculo}>
-              <Feather name="alert-triangle" size={26} color="#EF4444" />
+              <Feather name="alert-circle" size={24} color="#EF4444" />
             </View>
             <Text style={styles.modalTitulo}>Excluir Cachorro</Text>
             <Text style={styles.modalSubtituloConfirmacao}>
@@ -832,11 +830,6 @@ const styles = StyleSheet.create({
     borderColor: '#EFECE6',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  iconeSetaVoltar: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#1C1105',
   },
   tituloHeaderTopo: {
     fontFamily: 'serif',
@@ -915,46 +908,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     flex: 1,
-    paddingRight: 8,
   },
   nomeDestaque: {
     fontFamily: 'serif',
     fontSize: 26,
     fontWeight: '900',
     color: '#111827',
-  },
-  grupoIconesAcao: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  botaoIconeSecundario: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: '#FAFAF9',
-    borderWidth: 1,
-    borderColor: '#EFECE6',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconeAcaoTexto: {
-    fontSize: 15,
-    color: '#1C1105',
-  },
-  botaoIconeExcluir: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: '#FEE2E2',
-    borderWidth: 1,
-    borderColor: '#FCA5A5',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconeExcluirTexto: {
-    fontSize: 14,
-    color: '#EF4444',
   },
   racaSubtitulo: {
     fontSize: 13,
@@ -1057,7 +1016,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 6,
   },
   botaoPrimarioLaranjaTexto: {
     fontSize: 13,
@@ -1147,19 +1106,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 16,
-  },
-  painelAbaIconeLaranja: {
-    fontSize: 16,
-    color: '#D97706',
-    fontWeight: '900',
-  },
-  painelAbaIconeVerde: {
-    fontSize: 16,
-    color: '#10B981',
-  },
-  painelAbaIconeRosa: {
-    fontSize: 16,
-    color: '#EC4899',
   },
   painelAbaTitulo: {
     fontFamily: 'serif',
@@ -1289,11 +1235,6 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: '#1C1105',
   },
-  modalFechar: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#6B7280',
-  },
   campoGrupoModal: {
     marginBottom: 12,
   },
@@ -1363,11 +1304,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
-  },
-  iconeAlertaSimbolo: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: '#EF4444',
   },
   modalSubtituloConfirmacao: {
     fontSize: 12,

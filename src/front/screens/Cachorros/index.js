@@ -8,9 +8,9 @@ import {
   Image,
   TouchableOpacity,
   Modal,
+  Alert,
   StyleSheet,
   StatusBar,
-  Alert,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -24,11 +24,10 @@ export default function CachorrosScreen({ navigation }) {
   const [novoNome, setNovoNome] = useState('');
   const [novaRaca, setNovaRaca] = useState('');
   const [novoSexo, setNovoSexo] = useState('Macho');
-  const [novaIdade, setNovaIdade] = useState('');
   const [novaDataNascimento, setNovaDataNascimento] = useState('');
+  const [novaIdade, setNovaIdade] = useState('');
   const [novaClassificacao, setNovaClassificacao] = useState('Adulto');
-  const [novasObservacoes, setNovasObservacoes] = useState('');
-  const [novaFotoUrl, setNovaFotoUrl] = useState('');
+  const [novaFotoUri, setNovaFotoUri] = useState('');
 
   const [listaCaes, setListaCaes] = useState([
     {
@@ -36,44 +35,44 @@ export default function CachorrosScreen({ navigation }) {
       nome: 'Valentina',
       raca: 'Akita',
       idade: '2 anos',
+      nascimento: '15/03/2024',
       sexo: 'Fêmea',
       classificacao: 'Adulto',
       inicial: 'V',
       fotoUrl: '',
-      observacoes: 'Matriz exemplar, temperamento calmo e vacinação em dia.',
     },
     {
       id: '2',
       nome: 'Noan',
       raca: 'Spitz Alemão',
       idade: '1 ano e 4 meses',
+      nascimento: '20/06/2025',
       sexo: 'Macho',
       classificacao: 'Adulto',
       inicial: 'N',
       fotoUrl: 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&q=80&w=200',
-      observacoes: 'Muito ativo, pelagem cuidada mensalmente e sociável.',
     },
     {
       id: '3',
       nome: 'Linda',
       raca: 'Golden Retriever',
       idade: '3 anos',
+      nascimento: '10/10/2023',
       sexo: 'Fêmea',
       classificacao: 'Adulto',
       inicial: 'L',
       fotoUrl: 'https://images.unsplash.com/photo-1552053831-71594a27632d?auto=format&fit=crop&q=80&w=200',
-      observacoes: 'Excelente temperamento, acompanhamento veterinário semestral.',
     },
     {
       id: '4',
       nome: 'Kira',
       raca: 'Lulu da Pomerânia',
       idade: '4 meses',
+      nascimento: '12/08/2026',
       sexo: 'Macho',
       classificacao: 'Filhote',
       inicial: 'K',
       fotoUrl: '',
-      observacoes: 'Filhote em fase de adaptação alimentar, vermifugação em dia.',
     },
   ]);
 
@@ -112,35 +111,32 @@ export default function CachorrosScreen({ navigation }) {
   }
 
   function formatarDataNascimento(texto) {
-    const apenasNumeros = texto.replace(/\D/g, '');
-    if (apenasNumeros.length <= 2) {
-      return apenasNumeros;
-    } else {
-      if (apenasNumeros.length <= 4) {
-        return apenasNumeros.slice(0, 2) + '/' + apenasNumeros.slice(2);
-      } else {
-        return (
-          apenasNumeros.slice(0, 2) +
-          '/' +
-          apenasNumeros.slice(2, 4) +
-          '/' +
-          apenasNumeros.slice(4, 8)
-        );
-      }
-    }
-  }
+    const apenasNumeros = texto.replace(/[^0-9]/g, '');
+    let formatado = '';
 
-  function aoAlterarDataNascimento(texto) {
-    const dataFormatada = formatarDataNascimento(texto);
-    setNovaDataNascimento(dataFormatada);
+    if (apenasNumeros.length <= 2) {
+      formatado = apenasNumeros;
+    } else if (apenasNumeros.length <= 4) {
+      formatado = apenasNumeros.slice(0, 2) + '/' + apenasNumeros.slice(2);
+    } else {
+      formatado =
+        apenasNumeros.slice(0, 2) +
+        '/' +
+        apenasNumeros.slice(2, 4) +
+        '/' +
+        apenasNumeros.slice(4, 8);
+    }
+
+    setNovaDataNascimento(formatado);
   }
 
   async function selecionarFotoGaleria() {
     const permissao = await ImagePicker.requestMediaLibraryPermissionsAsync();
+
     if (permissao.granted === false) {
       Alert.alert(
         'Permissão necessária',
-        'Permita o acesso à galeria para escolher uma foto para o cachorro.'
+        'Autorize o acesso à galeria para escolher uma foto do cachorro.'
       );
       return;
     } else {
@@ -154,7 +150,7 @@ export default function CachorrosScreen({ navigation }) {
       if (resultado.canceled === false) {
         if (resultado.assets) {
           if (resultado.assets.length > 0) {
-            setNovaFotoUrl(resultado.assets[0].uri);
+            setNovaFotoUri(resultado.assets[0].uri);
           }
         }
       }
@@ -162,27 +158,7 @@ export default function CachorrosScreen({ navigation }) {
   }
 
   function removerFotoSelecionada() {
-    setNovaFotoUrl('');
-  }
-
-  function renderizarPreviewFotoModal() {
-    if (novaFotoUrl !== '') {
-      return (
-        <View style={styles.previewFotoContainer}>
-          <Image source={{ uri: novaFotoUrl }} style={styles.previewFotoImagem} />
-          <TouchableOpacity
-            style={styles.botaoRemoverFoto}
-            onPress={removerFotoSelecionada}
-            activeOpacity={0.8}
-          >
-            <Feather name="trash-2" size={14} color="#EF4444" />
-            <Text style={styles.botaoRemoverFotoTexto}>Remover foto</Text>
-          </TouchableOpacity>
-        </View>
-      );
-    } else {
-      return null;
-    }
+    setNovaFotoUri('');
   }
 
   function cadastrarNovoCao() {
@@ -190,54 +166,49 @@ export default function CachorrosScreen({ navigation }) {
     const racaLimpa = novaRaca.trim();
     const idadeLimpa = novaIdade.trim();
     const nascimentoLimpo = novaDataNascimento.trim();
-    const observacoesLimpas = novasObservacoes.trim();
 
     if (nomeLimpo === '') {
       return;
+    } else if (racaLimpa === '') {
+      return;
     } else {
-      if (racaLimpa === '') {
-        return;
+      let idadeFinal = '1 ano';
+      if (idadeLimpa !== '') {
+        idadeFinal = idadeLimpa;
       }
+
+      let nascimentoFinal = '01/01/2025';
+      if (nascimentoLimpo !== '') {
+        nascimentoFinal = nascimentoLimpo;
+      }
+
+      const primeiraLetra = nomeLimpo.charAt(0).toUpperCase();
+      const novoRegistro = {
+        id: String(listaCaes.length + 1),
+        nome: nomeLimpo,
+        raca: racaLimpa,
+        idade: idadeFinal,
+        nascimento: nascimentoFinal,
+        sexo: novoSexo,
+        classificacao: novaClassificacao,
+        inicial: primeiraLetra,
+        fotoUrl: novaFotoUri,
+      };
+
+      const novaLista = [];
+      for (let i = 0; i < listaCaes.length; i++) {
+        novaLista.push(listaCaes[i]);
+      }
+      novaLista.push(novoRegistro);
+
+      setListaCaes(novaLista);
+      setNovoNome('');
+      setNovaRaca('');
+      setNovaDataNascimento('');
+      setNovaIdade('');
+      setNovaFotoUri('');
+      setModalVisivel(false);
     }
-
-    let idadeFinal = '1 ano';
-    if (idadeLimpa !== '') {
-      idadeFinal = idadeLimpa;
-    }
-
-    let nascimentoFinal = 'Não informado';
-    if (nascimentoLimpo !== '') {
-      nascimentoFinal = nascimentoLimpo;
-    }
-
-    const primeiraLetra = nomeLimpo.charAt(0).toUpperCase();
-    const novoRegistro = {
-      id: String(listaCaes.length + 1),
-      nome: nomeLimpo,
-      raca: racaLimpa,
-      idade: idadeFinal,
-      nascimento: nascimentoFinal,
-      sexo: novoSexo,
-      classificacao: novaClassificacao,
-      inicial: primeiraLetra,
-      fotoUrl: novaFotoUrl,
-      observacoes: observacoesLimpas,
-    };
-
-    const novaLista = [];
-    for (let i = 0; i < listaCaes.length; i++) {
-      novaLista.push(listaCaes[i]);
-    }
-    novaLista.push(novoRegistro);
-
-    setListaCaes(novaLista);
-    setNovoNome('');
-    setNovaRaca('');
-    setNovaIdade('');
-    setNovaDataNascimento('');
-    setNovasObservacoes('');
-    setNovaFotoUrl('');
-    setModalVisivel(false);
   }
 
   function obterEstiloBotaoFiltro(chave) {
@@ -285,6 +256,29 @@ export default function CachorrosScreen({ navigation }) {
       return [styles.opcaoSeletorTexto, styles.opcaoSeletorTextoAtivo];
     } else {
       return styles.opcaoSeletorTexto;
+    }
+  }
+
+  function renderizarPreviewFotoModal() {
+    if (novaFotoUri !== '') {
+      return (
+        <View style={styles.previewFotoContainer}>
+          <Image
+            source={{ uri: novaFotoUri }}
+            style={styles.previewFotoImagem}
+          />
+          <TouchableOpacity
+            style={styles.botaoRemoverFoto}
+            onPress={removerFotoSelecionada}
+            activeOpacity={0.75}
+          >
+            <Feather name="trash-2" size={14} color="#EF4444" />
+            <Text style={styles.botaoRemoverFotoTexto}>Remover foto</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    } else {
+      return null;
     }
   }
 
@@ -400,7 +394,9 @@ export default function CachorrosScreen({ navigation }) {
       } else {
         const nomeMin = cao.nome.toLowerCase();
         const racaMin = cao.raca.toLowerCase();
-        if (nomeMin.includes(termo) || racaMin.includes(termo)) {
+        if (nomeMin.includes(termo)) {
+          passaBusca = true;
+        } else if (racaMin.includes(termo)) {
           passaBusca = true;
         }
       }
@@ -422,7 +418,7 @@ export default function CachorrosScreen({ navigation }) {
       return (
         <View style={styles.emptyStateContainer}>
           <View style={styles.emptyStateIconeCirculo}>
-            <Feather name="search" size={24} color="#D97706" />
+            <Feather name="search" size={22} color="#6B7280" />
           </View>
           <Text style={styles.emptyStateTitulo}>Nenhum cachorro encontrado</Text>
           <Text style={styles.emptyStateSubtitulo}>
@@ -433,28 +429,26 @@ export default function CachorrosScreen({ navigation }) {
     } else {
       return (
         <View style={styles.listaCards}>
-          {caesFiltrados.map(function (item) {
+          {caesFiltrados.map(function (cao) {
             return (
               <TouchableOpacity
-                key={item.id}
+                key={cao.id}
                 style={styles.cardCao}
-                onPress={function () {
-                  navigation.navigate('DetalhesCachorro', { cachorro: item });
-                }}
+                onPress={() => navigation.navigate('DetalhesCachorro', { cao })}
                 activeOpacity={0.8}
               >
-                {renderizarAvatar(item)}
+                {renderizarAvatar(cao)}
 
                 <View style={styles.infoCentral}>
-                  <Text style={styles.nomeCao}>{item.nome}</Text>
+                  <Text style={styles.nomeCao}>{cao.nome}</Text>
                   <Text style={styles.detalhesSecundarios}>
-                    {item.raca} • {item.idade}
+                    {cao.raca} • {cao.idade}
                   </Text>
                 </View>
 
                 <View style={styles.tagsColunaDireita}>
-                  {renderizarTagSexo(item.sexo)}
-                  {renderizarTagClassificacao(item.classificacao)}
+                  {renderizarTagSexo(cao.sexo)}
+                  {renderizarTagClassificacao(cao.classificacao)}
                 </View>
               </TouchableOpacity>
             );
@@ -474,9 +468,7 @@ export default function CachorrosScreen({ navigation }) {
           onPress={alternarMenu}
           activeOpacity={0.75}
         >
-          <View style={styles.linhaHamburguer} />
-          <View style={styles.linhaHamburguer} />
-          <View style={styles.linhaHamburguer} />
+          <Feather name="menu" size={20} color="#1C1105" />
         </TouchableOpacity>
 
         <Text style={styles.logoTexto}>
@@ -574,17 +566,14 @@ export default function CachorrosScreen({ navigation }) {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitulo}>Novo Cachorro</Text>
-              <TouchableOpacity onPress={fecharModalNovoCao}>
-                <Feather name="x" size={20} color="#6B7280" />
-              </TouchableOpacity>
-            </View>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitulo}>Novo Cachorro</Text>
+                <TouchableOpacity onPress={fecharModalNovoCao}>
+                  <Feather name="x" size={20} color="#6B7280" />
+                </TouchableOpacity>
+              </View>
 
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-            >
               <View style={styles.campoModal}>
                 <Text style={styles.labelModal}>Nome do Cão *</Text>
                 <TextInput
@@ -608,7 +597,7 @@ export default function CachorrosScreen({ navigation }) {
               </View>
 
               <View style={styles.campoModal}>
-                <Text style={styles.labelModal}>Data de Nascimento</Text>
+                <Text style={styles.labelModal}>Data de Nascimento *</Text>
                 <TextInput
                   style={styles.inputModal}
                   placeholder="DD/MM/AAAA"
@@ -616,7 +605,7 @@ export default function CachorrosScreen({ navigation }) {
                   keyboardType="numeric"
                   maxLength={10}
                   value={novaDataNascimento}
-                  onChangeText={aoAlterarDataNascimento}
+                  onChangeText={formatarDataNascimento}
                 />
               </View>
 
@@ -670,25 +659,14 @@ export default function CachorrosScreen({ navigation }) {
               </View>
 
               <View style={styles.campoModal}>
-                <Text style={styles.labelModal}>Observações</Text>
-                <TextInput
-                  style={styles.inputModal}
-                  placeholder="Vacinas, temperamento, cuidados..."
-                  placeholderTextColor="#9CA3AF"
-                  value={novasObservacoes}
-                  onChangeText={setNovasObservacoes}
-                />
-              </View>
-
-              <View style={styles.campoModal}>
-                <Text style={styles.labelModal}>Foto do Cachorro</Text>
+                <Text style={styles.labelModal}>Foto do Cão</Text>
                 <TouchableOpacity
-                  style={styles.botaoGaleriaModal}
+                  style={styles.botaoSelecionarFoto}
                   onPress={selecionarFotoGaleria}
-                  activeOpacity={0.85}
+                  activeOpacity={0.8}
                 >
                   <Feather name="image" size={16} color="#D97706" />
-                  <Text style={styles.botaoGaleriaModalTexto}>
+                  <Text style={styles.botaoSelecionarFotoTexto}>
                     Selecionar Foto da Galeria
                   </Text>
                 </TouchableOpacity>
@@ -742,13 +720,6 @@ const styles = StyleSheet.create({
     borderColor: '#EFECE6',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
-  },
-  linhaHamburguer: {
-    width: 16,
-    height: 2,
-    backgroundColor: '#1C1105',
-    borderRadius: 1,
   },
   logoTexto: {
     fontFamily: 'serif',
@@ -840,11 +811,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     gap: 6,
   },
-  botaoNovoCaoIcone: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '800',
-  },
   botaoNovoCaoTexto: {
     color: '#FFFFFF',
     fontSize: 12,
@@ -862,7 +828,6 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   iconeBusca: {
-    fontSize: 14,
     marginRight: 8,
   },
   inputBusca: {
@@ -1013,9 +978,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 14,
   },
-  emptyStateIconeTexto: {
-    fontSize: 22,
-  },
   emptyStateTitulo: {
     fontFamily: 'serif',
     fontSize: 18,
@@ -1053,11 +1015,6 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '900',
     color: '#1C1105',
-  },
-  modalFecharTexto: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#6B7280',
   },
   campoModal: {
     marginBottom: 14,
@@ -1105,6 +1062,50 @@ const styles = StyleSheet.create({
     color: '#D97706',
     fontWeight: '800',
   },
+  botaoSelecionarFoto: {
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#D97706',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  botaoSelecionarFotoTexto: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#D97706',
+  },
+  previewFotoContainer: {
+    marginTop: 12,
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#EFECE6',
+    borderRadius: 16,
+    padding: 12,
+  },
+  previewFotoImagem: {
+    width: 110,
+    height: 110,
+    borderRadius: 16,
+    backgroundColor: '#EFECE6',
+    marginBottom: 10,
+  },
+  botaoRemoverFoto: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+  },
+  botaoRemoverFotoTexto: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#EF4444',
+  },
   modalBotoesLinha: {
     flexDirection: 'row',
     gap: 12,
@@ -1137,55 +1138,5 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: '#FFFFFF',
-  },
-  botaoGaleriaModal: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#FEF3C7',
-    borderWidth: 1,
-    borderColor: '#D97706',
-    borderRadius: 14,
-    height: 44,
-    paddingHorizontal: 14,
-  },
-  botaoGaleriaModalTexto: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#D97706',
-  },
-  previewFotoContainer: {
-    marginTop: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: '#FAF8F5',
-    borderWidth: 1,
-    borderColor: '#EFECE6',
-    borderRadius: 14,
-    padding: 10,
-  },
-  previewFotoImagem: {
-    width: 60,
-    height: 60,
-    borderRadius: 12,
-    backgroundColor: '#EFECE6',
-  },
-  botaoRemoverFoto: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#FEE2E2',
-    borderWidth: 1,
-    borderColor: '#FCA5A5',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-  },
-  botaoRemoverFotoTexto: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#EF4444',
   },
 });
