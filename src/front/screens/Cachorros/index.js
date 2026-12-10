@@ -99,6 +99,11 @@ export default function CachorrosScreen({ navigation }) {
     navigation.navigate('Vacinas');
   }
 
+  function irParaMaternidade() {
+    setMenuAberto(false);
+    navigation.navigate('Maternidade');
+  }
+
   function abrirModalNovoCao() {
     setModalVisivel(true);
   }
@@ -297,7 +302,7 @@ export default function CachorrosScreen({ navigation }) {
           <TouchableOpacity style={styles.menuItemAtivo} onPress={alternarMenu}>
             <Text style={styles.menuItemTextoAtivo}>Cachorros</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.menuItem} onPress={alternarMenu}>
+          <TouchableOpacity style={styles.menuItem} onPress={irParaMaternidade}>
             <Text style={styles.menuItemTexto}>Maternidade</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.menuItem} onPress={irParaVacinas}>
