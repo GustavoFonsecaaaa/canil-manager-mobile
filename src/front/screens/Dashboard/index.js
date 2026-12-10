@@ -66,6 +66,11 @@ export default function DashboardScreen({ navigation }) {
     navigation.navigate('Cachorros');
   }
 
+  function irParaVacinas() {
+    setMenuAberto(false);
+    navigation.navigate('Vacinas');
+  }
+
   function renderizarAvatarCao(cao) {
     if (cao.fotoUrl !== '') {
       return (
@@ -112,7 +117,7 @@ export default function DashboardScreen({ navigation }) {
           <TouchableOpacity style={styles.menuItem} onPress={alternarMenu}>
             <Text style={styles.menuItemTexto}>Maternidade</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.menuItem} onPress={alternarMenu}>
+          <TouchableOpacity style={styles.menuItem} onPress={irParaVacinas}>
             <Text style={styles.menuItemTexto}>Vacinas</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.menuItem} onPress={alternarMenu}>

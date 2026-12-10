@@ -545,7 +545,7 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
           <View style={styles.botoesAcaoRapidaContainer}>
             <TouchableOpacity
               style={styles.botaoPrimarioLaranja}
-              onPress={abrirModalVacina}
+              onPress={() => navigation.navigate('Vacinas')}
               activeOpacity={0.85}
             >
               <Feather name="plus" size={15} color="#FFFFFF" />

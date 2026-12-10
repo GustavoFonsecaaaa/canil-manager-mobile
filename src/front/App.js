@@ -8,6 +8,7 @@ import CadastroScreen from './screens/Cadastro';
 import DashboardScreen from './screens/Dashboard';
 import CachorrosScreen from './screens/Cachorros';
 import DetalhesCachorroScreen from './screens/DetalhesCachorro';
+import VacinasScreen from './screens/Vacinas';
 import PerfilScreen from './screens/Perfil';
 
 const Stack = createNativeStackNavigator();
@@ -27,6 +28,7 @@ export default function App() {
         <Stack.Screen name="Dashboard" component={DashboardScreen} />
         <Stack.Screen name="Cachorros" component={CachorrosScreen} />
         <Stack.Screen name="DetalhesCachorro" component={DetalhesCachorroScreen} />
+        <Stack.Screen name="Vacinas" component={VacinasScreen} />
         <Stack.Screen name="Perfil" component={PerfilScreen} />
       </Stack.Navigator>
     </NavigationContainer>
