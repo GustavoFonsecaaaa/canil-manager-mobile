@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   SafeAreaView,
   ScrollView,
@@ -9,9 +9,9 @@ import {
   StyleSheet,
   StatusBar,
 } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 
 export default function DashboardScreen({ navigation }) {
-  const [menuAberto, setMenuAberto] = useState(false);
 
   const caesRecentes = [
     {
@@ -48,37 +48,12 @@ export default function DashboardScreen({ navigation }) {
     },
   ];
 
-  function alternarMenu() {
-    if (menuAberto === true) {
-      setMenuAberto(false);
-    } else {
-      setMenuAberto(true);
-    }
-  }
-
   function irParaPerfil() {
-    setMenuAberto(false);
     navigation.navigate('Perfil');
   }
 
   function irParaCachorros() {
-    setMenuAberto(false);
     navigation.navigate('Cachorros');
-  }
-
-  function irParaVacinas() {
-    setMenuAberto(false);
-    navigation.navigate('Vacinas');
-  }
-
-  function irParaMaternidade() {
-    setMenuAberto(false);
-    navigation.navigate('Maternidade');
-  }
-
-  function irParaRacoes() {
-    setMenuAberto(false);
-    navigation.navigate('Racoes');
   }
 
   function renderizarAvatarCao(cao) {
@@ -114,58 +89,25 @@ export default function DashboardScreen({ navigation }) {
     }
   }
 
-  function renderizarMenuMobile() {
-    if (menuAberto === true) {
-      return (
-        <View style={styles.menuDropdown}>
-          <TouchableOpacity style={styles.menuItemAtivo} onPress={alternarMenu}>
-            <Text style={styles.menuItemTextoAtivo}>Tela Principal</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.menuItem} onPress={irParaCachorros}>
-            <Text style={styles.menuItemTexto}>Cachorros</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.menuItem} onPress={irParaMaternidade}>
-            <Text style={styles.menuItemTexto}>Maternidade</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.menuItem} onPress={irParaVacinas}>
-            <Text style={styles.menuItemTexto}>Vacinas</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.menuItem} onPress={irParaRacoes}>
-            <Text style={styles.menuItemTexto}>Rações</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.menuItemPerfil} onPress={irParaPerfil}>
-            <Text style={styles.menuItemPerfilTexto}>Meu Perfil (Criador)</Text>
-          </TouchableOpacity>
-        </View>
-      );
-    } else {
-      return null;
-    }
-  }
-
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="dark-content" backgroundColor="#F8F5F0" />
 
       <View style={styles.headerMobile}>
-        <TouchableOpacity
-          style={styles.botaoHamburguer}
-          onPress={alternarMenu}
-          activeOpacity={0.75}
-        >
-          <View style={styles.linhaHamburguer} />
-          <View style={styles.linhaHamburguer} />
-          <View style={styles.linhaHamburguer} />
-        </TouchableOpacity>
+        <View style={styles.espacadorEsquerdo} />
 
         <Text style={styles.logoTexto}>
           Canil<Text style={styles.logoDestaque}>Manager</Text>
         </Text>
 
-        <View style={styles.espacadorDireito} />
+        <TouchableOpacity
+          style={styles.botaoPerfilTopo}
+          onPress={irParaPerfil}
+          activeOpacity={0.75}
+        >
+          <Feather name="user" size={18} color="#1C1105" />
+        </TouchableOpacity>
       </View>
-
-      {renderizarMenuMobile()}
 
       <ScrollView
         contentContainerStyle={styles.scrollContent}
@@ -308,22 +250,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#EFECE6',
   },
-  botaoHamburguer: {
+  espacadorEsquerdo: {
     width: 40,
-    height: 40,
-    borderRadius: 10,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#EFECE6',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-  },
-  linhaHamburguer: {
-    width: 16,
-    height: 2,
-    backgroundColor: '#1C1105',
-    borderRadius: 1,
   },
   logoTexto: {
     fontFamily: 'serif',
@@ -334,49 +262,15 @@ const styles = StyleSheet.create({
   logoDestaque: {
     color: '#D97706',
   },
-  espacadorDireito: {
+  botaoPerfilTopo: {
     width: 40,
-  },
-  menuDropdown: {
-    backgroundColor: '#1C1105',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#3C240B',
-    gap: 6,
-  },
-  menuItemAtivo: {
-    backgroundColor: '#3C240B',
-    paddingVertical: 10,
-    paddingHorizontal: 14,
+    height: 40,
     borderRadius: 10,
-  },
-  menuItemTextoAtivo: {
-    color: '#D97706',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  menuItem: {
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-  },
-  menuItemTexto: {
-    color: '#CDBFAF',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  menuItemPerfil: {
-    marginTop: 4,
-    paddingTop: 10,
-    paddingHorizontal: 14,
-    borderTopWidth: 1,
-    borderTopColor: '#3C240B',
-  },
-  menuItemPerfilTexto: {
-    color: '#F0E6DA',
-    fontSize: 12,
-    fontWeight: '700',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#EFECE6',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   scrollContent: {
     paddingHorizontal: 16,
