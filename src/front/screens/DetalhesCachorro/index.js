@@ -118,14 +118,24 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
     },
   ]);
 
-  const [listaCios] = useState([
+  const [listaCios, setListaCios] = useState([
     {
       id: '1',
-      periodo: '01/10/2026 — 10/10/2026',
+      dataInicio: '01/10/2026',
+      dataFim: '10/10/2026',
       status: 'Cruzou',
+      datasCruzamento: ['03/10/2026', '05/10/2026'],
       observacao: 'Cruzamento acompanhado sem intercorrências.',
     },
   ]);
+
+  const [modalCioVisivel, setModalCioVisivel] = useState(false);
+  const [editCioId, setEditCioId] = useState('');
+  const [cioDataInicio, setCioDataInicio] = useState('');
+  const [cioDataFim, setCioDataFim] = useState('');
+  const [cioStatus, setCioStatus] = useState('Cruzou');
+  const [cioDatasCruzamento, setCioDatasCruzamento] = useState(['']);
+  const [cioObservacao, setCioObservacao] = useState('');
 
   const [listaNinhadas] = useState([
     {
@@ -142,6 +152,229 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
 
   function selecionarAba(novaAba) {
     setAbaAtiva(novaAba);
+  }
+
+  function aplicarMascaraData(texto) {
+    const apenasNumeros = texto.replace(/[^0-9]/g, '');
+    let formatado = '';
+
+    if (apenasNumeros.length <= 2) {
+      formatado = apenasNumeros;
+    } else if (apenasNumeros.length <= 4) {
+      formatado = apenasNumeros.slice(0, 2) + '/' + apenasNumeros.slice(2);
+    } else {
+      formatado =
+        apenasNumeros.slice(0, 2) +
+        '/' +
+        apenasNumeros.slice(2, 4) +
+        '/' +
+        apenasNumeros.slice(4, 8);
+    }
+
+    return formatado;
+  }
+
+  function abrirModalNovoCio() {
+    setEditCioId('');
+    setCioDataInicio('');
+    setCioDataFim('');
+    setCioStatus('Cruzou');
+    setCioDatasCruzamento(['']);
+    setCioObservacao('');
+    setModalCioVisivel(true);
+  }
+
+  function abrirModalEditarCio(cio) {
+    setEditCioId(cio.id);
+    setCioDataInicio(cio.dataInicio);
+    setCioDataFim(cio.dataFim);
+    setCioStatus(cio.status);
+
+    const datasIniciais = [];
+    if (cio.datasCruzamento) {
+      for (let i = 0; i < cio.datasCruzamento.length; i++) {
+        datasIniciais.push(cio.datasCruzamento[i]);
+      }
+    }
+    if (datasIniciais.length === 0) {
+      datasIniciais.push('');
+    }
+    setCioDatasCruzamento(datasIniciais);
+    setCioObservacao(cio.observacao);
+    setModalCioVisivel(true);
+  }
+
+  function fecharModalCio() {
+    setModalCioVisivel(false);
+  }
+
+  function alterarDataCruzamentoCio(indice, texto) {
+    const formatado = aplicarMascaraData(texto);
+    const copia = [];
+    for (let i = 0; i < cioDatasCruzamento.length; i++) {
+      if (i === indice) {
+        copia.push(formatado);
+      } else {
+        copia.push(cioDatasCruzamento[i]);
+      }
+    }
+    setCioDatasCruzamento(copia);
+  }
+
+  function adicionarDataCruzamentoCio() {
+    const copia = [];
+    for (let i = 0; i < cioDatasCruzamento.length; i++) {
+      copia.push(cioDatasCruzamento[i]);
+    }
+    copia.push('');
+    setCioDatasCruzamento(copia);
+  }
+
+  function removerDataCruzamentoCio(indice) {
+    if (cioDatasCruzamento.length <= 1) {
+      return;
+    } else {
+      const copia = [];
+      for (let i = 0; i < cioDatasCruzamento.length; i++) {
+        if (i !== indice) {
+          copia.push(cioDatasCruzamento[i]);
+        }
+      }
+      setCioDatasCruzamento(copia);
+    }
+  }
+
+  function salvarCio() {
+    const inicioLimpo = cioDataInicio.trim();
+    const fimLimpo = cioDataFim.trim();
+
+    if (inicioLimpo === '') {
+      return;
+    } else {
+      const datasValidas = [];
+      for (let i = 0; i < cioDatasCruzamento.length; i++) {
+        const limpa = cioDatasCruzamento[i].trim();
+        if (limpa !== '') {
+          datasValidas.push(limpa);
+        }
+      }
+
+      let fimFinal = 'Em aberto';
+      if (fimLimpo !== '') {
+        fimFinal = fimLimpo;
+      }
+
+      let obsFinal = 'Ciclo registado no aplicativo.';
+      if (cioObservacao.trim() !== '') {
+        obsFinal = cioObservacao.trim();
+      }
+
+      if (editCioId === '') {
+        const novoCio = {
+          id: String(listaCios.length + 1),
+          dataInicio: inicioLimpo,
+          dataFim: fimFinal,
+          status: cioStatus,
+          datasCruzamento: datasValidas,
+          observacao: obsFinal,
+        };
+        const novaLista = [];
+        novaLista.push(novoCio);
+        for (let i = 0; i < listaCios.length; i++) {
+          novaLista.push(listaCios[i]);
+        }
+        setListaCios(novaLista);
+      } else {
+        const listaAtualizada = [];
+        for (let i = 0; i < listaCios.length; i++) {
+          const atual = listaCios[i];
+          if (atual.id === editCioId) {
+            listaAtualizada.push({
+              id: atual.id,
+              dataInicio: inicioLimpo,
+              dataFim: fimFinal,
+              status: cioStatus,
+              datasCruzamento: datasValidas,
+              observacao: obsFinal,
+            });
+          } else {
+            listaAtualizada.push(atual);
+          }
+        }
+        setListaCios(listaAtualizada);
+      }
+
+      setModalCioVisivel(false);
+    }
+  }
+
+  function obterEstiloStatusCioModal(opcao) {
+    if (cioStatus === opcao) {
+      return [styles.opcaoStatusCioBotao, styles.opcaoStatusCioBotaoAtivo];
+    } else {
+      return styles.opcaoStatusCioBotao;
+    }
+  }
+
+  function obterEstiloTextoStatusCioModal(opcao) {
+    if (cioStatus === opcao) {
+      return [styles.opcaoStatusCioTexto, styles.opcaoStatusCioTextoAtivo];
+    } else {
+      return styles.opcaoStatusCioTexto;
+    }
+  }
+
+  function obterTituloModalCio() {
+    if (editCioId === '') {
+      return 'Registrar Cio';
+    } else {
+      return 'Editar Cio';
+    }
+  }
+
+  function renderizarBotaoRemoverDataCio(indice) {
+    if (cioDatasCruzamento.length > 1) {
+      return (
+        <TouchableOpacity
+          style={styles.botaoRemoverDataCio}
+          onPress={() => removerDataCruzamentoCio(indice)}
+          activeOpacity={0.75}
+        >
+          <Feather name="trash-2" size={16} color="#EF4444" />
+        </TouchableOpacity>
+      );
+    } else {
+      return null;
+    }
+  }
+
+  function renderizarChipsCruzamentoCio(datas) {
+    let possuiDatas = false;
+    if (datas) {
+      if (datas.length > 0) {
+        possuiDatas = true;
+      }
+    }
+
+    if (possuiDatas === false) {
+      return null;
+    } else {
+      return (
+        <View style={styles.blocoChipsCioCard}>
+          <Text style={styles.labelChipsCioCard}>Datas de cruzamento:</Text>
+          <View style={styles.chipsCioContainer}>
+            {datas.map(function (dataTexto, idx) {
+              return (
+                <View key={String(idx)} style={styles.chipCioData}>
+                  <Feather name="calendar" size={11} color="#D97706" />
+                  <Text style={styles.chipCioDataTexto}>{dataTexto}</Text>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+      );
+    }
   }
 
   function abrirModalVacina() {
@@ -423,20 +656,40 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
               <Feather name="heart" size={18} color="#D97706" />
               <Text style={styles.painelAbaTitulo}>Ciclo Reprodutivo</Text>
             </View>
+
+            <TouchableOpacity
+              style={styles.botaoRegistrarLaranjaPequeno}
+              onPress={abrirModalNovoCio}
+              activeOpacity={0.85}
+            >
+              <Feather name="plus" size={13} color="#FFFFFF" />
+              <Text style={styles.botaoRegistrarTexto}>Registrar Cio</Text>
+            </TouchableOpacity>
           </View>
 
           <View style={styles.listaItensAba}>
             {listaCios.map(function (cio) {
               return (
-                <View key={cio.id} style={styles.cartaoInternoAba}>
+                <TouchableOpacity
+                  key={cio.id}
+                  style={styles.cartaoInternoAba}
+                  onPress={() => abrirModalEditarCio(cio)}
+                  activeOpacity={0.8}
+                >
                   <View style={styles.cartaoInternoTopo}>
-                    <Text style={styles.cartaoInternoTitulo}>{cio.periodo}</Text>
-                    <View style={styles.badgeFilhote}>
-                      <Text style={styles.badgeFilhoteTexto}>{cio.status}</Text>
+                    <Text style={styles.cartaoInternoTitulo}>
+                      {cio.dataInicio} — {cio.dataFim}
+                    </Text>
+                    <View style={styles.cartaoInternoTopoDireita}>
+                      <View style={styles.badgeFilhote}>
+                        <Text style={styles.badgeFilhoteTexto}>{cio.status}</Text>
+                      </View>
+                      <Feather name="edit-2" size={13} color="#9CA3AF" />
                     </View>
                   </View>
+                  {renderizarChipsCruzamentoCio(cio.datasCruzamento)}
                   <Text style={styles.cartaoInternoDescricao}>{cio.observacao}</Text>
-                </View>
+                </TouchableOpacity>
               );
             })}
           </View>
@@ -799,6 +1052,148 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
                 <Text style={styles.botaoModalSalvarTexto}>Sim, excluir</Text>
               </TouchableOpacity>
             </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={modalCioVisivel}
+        transparent
+        animationType="fade"
+        onRequestClose={fecharModalCio}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCardComScroll}>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitulo}>{obterTituloModalCio()}</Text>
+                <TouchableOpacity onPress={fecharModalCio}>
+                  <Feather name="x" size={20} color="#6B7280" />
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.linhaDuplaCioModal}>
+                <View style={styles.colunaDuplaCioModal}>
+                  <Text style={styles.labelModal}>Início do Cio *</Text>
+                  <TextInput
+                    style={styles.inputModal}
+                    placeholder="DD/MM/AAAA"
+                    placeholderTextColor="#9CA3AF"
+                    keyboardType="numeric"
+                    maxLength={10}
+                    value={cioDataInicio}
+                    onChangeText={function (texto) {
+                      setCioDataInicio(aplicarMascaraData(texto));
+                    }}
+                  />
+                </View>
+
+                <View style={styles.colunaDuplaCioModal}>
+                  <Text style={styles.labelModal}>Fim do Cio</Text>
+                  <TextInput
+                    style={styles.inputModal}
+                    placeholder="DD/MM/AAAA"
+                    placeholderTextColor="#9CA3AF"
+                    keyboardType="numeric"
+                    maxLength={10}
+                    value={cioDataFim}
+                    onChangeText={function (texto) {
+                      setCioDataFim(aplicarMascaraData(texto));
+                    }}
+                  />
+                </View>
+              </View>
+
+              <View style={styles.campoGrupoModal}>
+                <Text style={styles.labelModal}>Status *</Text>
+                <View style={styles.linhaStatusCioModal}>
+                  <TouchableOpacity
+                    style={obterEstiloStatusCioModal('Em andamento')}
+                    onPress={() => setCioStatus('Em andamento')}
+                  >
+                    <Text style={obterEstiloTextoStatusCioModal('Em andamento')}>
+                      Em andamento
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={obterEstiloStatusCioModal('Cruzou')}
+                    onPress={() => setCioStatus('Cruzou')}
+                  >
+                    <Text style={obterEstiloTextoStatusCioModal('Cruzou')}>Cruzou</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={obterEstiloStatusCioModal('Finalizado')}
+                    onPress={() => setCioStatus('Finalizado')}
+                  >
+                    <Text style={obterEstiloTextoStatusCioModal('Finalizado')}>Finalizado</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              <View style={styles.campoGrupoModal}>
+                <Text style={styles.labelModal}>Datas de Cruzamento</Text>
+                <View style={styles.listaDatasCioDinamicas}>
+                  {cioDatasCruzamento.map(function (dataValor, indice) {
+                    return (
+                      <View key={String(indice)} style={styles.linhaInputDataCio}>
+                        <TextInput
+                          style={styles.inputDataCioDinamica}
+                          placeholder="DD/MM/AAAA"
+                          placeholderTextColor="#9CA3AF"
+                          keyboardType="numeric"
+                          maxLength={10}
+                          value={dataValor}
+                          onChangeText={function (texto) {
+                            alterarDataCruzamentoCio(indice, texto);
+                          }}
+                        />
+                        {renderizarBotaoRemoverDataCio(indice)}
+                      </View>
+                    );
+                  })}
+
+                  <TouchableOpacity
+                    style={styles.botaoAdicionarDataCio}
+                    onPress={adicionarDataCruzamentoCio}
+                    activeOpacity={0.8}
+                  >
+                    <Feather name="plus" size={14} color="#D97706" />
+                    <Text style={styles.botaoAdicionarDataCioTexto}>
+                      Adicionar outro dia de cruzamento
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              <View style={styles.campoGrupoModal}>
+                <Text style={styles.labelModal}>Observações</Text>
+                <TextInput
+                  style={styles.inputModal}
+                  placeholder="Detalhes do ciclo ou cruzamentos..."
+                  placeholderTextColor="#9CA3AF"
+                  value={cioObservacao}
+                  onChangeText={setCioObservacao}
+                />
+              </View>
+
+              <View style={styles.modalAcoesLinha}>
+                <TouchableOpacity
+                  style={styles.botaoModalCancelar}
+                  onPress={fecharModalCio}
+                >
+                  <Text style={styles.botaoModalCancelarTexto}>Cancelar</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.botaoModalSalvarLaranja}
+                  onPress={salvarCio}
+                >
+                  <Text style={styles.botaoModalSalvarTexto}>Salvar Cio</Text>
+                </TouchableOpacity>
+              </View>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -1312,5 +1707,139 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     marginTop: 6,
     marginBottom: 8,
+  },
+  botaoRegistrarLaranjaPequeno: {
+    backgroundColor: '#D97706',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  cartaoInternoTopoDireita: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  blocoChipsCioCard: {
+    marginTop: 6,
+    marginBottom: 8,
+  },
+  labelChipsCioCard: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#6B7280',
+    marginBottom: 4,
+  },
+  chipsCioContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  chipCioData: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  chipCioDataTexto: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#92400E',
+  },
+  modalCardComScroll: {
+    backgroundColor: '#F8F5F0',
+    borderRadius: 28,
+    padding: 24,
+    borderWidth: 1,
+    borderColor: '#EFECE6',
+    maxHeight: '88%',
+  },
+  linhaDuplaCioModal: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 12,
+  },
+  colunaDuplaCioModal: {
+    flex: 1,
+  },
+  linhaStatusCioModal: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  opcaoStatusCioBotao: {
+    flex: 1,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: '#FAF8F5',
+    borderWidth: 1,
+    borderColor: '#EFECE6',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  opcaoStatusCioBotaoAtivo: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#D97706',
+  },
+  opcaoStatusCioTexto: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#6B7280',
+  },
+  opcaoStatusCioTextoAtivo: {
+    color: '#D97706',
+    fontWeight: '800',
+  },
+  listaDatasCioDinamicas: {
+    gap: 8,
+  },
+  linhaInputDataCio: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  inputDataCioDinamica: {
+    flex: 1,
+    backgroundColor: '#FAF8F5',
+    borderWidth: 1,
+    borderColor: '#EFECE6',
+    borderRadius: 14,
+    height: 44,
+    paddingHorizontal: 14,
+    fontSize: 13,
+    color: '#1C1105',
+  },
+  botaoRemoverDataCio: {
+    width: 40,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  botaoAdicionarDataCio: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#D97706',
+  },
+  botaoAdicionarDataCioTexto: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#D97706',
   },
 });

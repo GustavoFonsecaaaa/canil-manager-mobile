@@ -39,7 +39,7 @@ export default function MaternidadeScreen({ navigation }) {
   const [seletorPaiAberto, setSeletorPaiAberto] = useState(false);
   const [buscaPaiModal, setBuscaPaiModal] = useState('');
 
-  const [dataCobertura, setDataCobertura] = useState('');
+  const [datasCruzamento, setDatasCruzamento] = useState(['']);
   const [dataParto, setDataParto] = useState('');
   const [qtdMachos, setQtdMachos] = useState('0');
   const [qtdFemeas, setQtdFemeas] = useState('0');
@@ -53,6 +53,7 @@ export default function MaternidadeScreen({ navigation }) {
   const [editMaeNome, setEditMaeNome] = useState('');
   const [editMaeRaca, setEditMaeRaca] = useState('');
   const [editPaiNome, setEditPaiNome] = useState('');
+  const [editDatasCruzamento, setEditDatasCruzamento] = useState(['']);
   const [editDataParto, setEditDataParto] = useState('');
   const [editQtdMachos, setEditQtdMachos] = useState('0');
   const [editQtdFemeas, setEditQtdFemeas] = useState('0');
@@ -66,7 +67,7 @@ export default function MaternidadeScreen({ navigation }) {
       maeNome: 'Linda',
       maeRaca: 'Golden Retriever',
       paiNome: 'Max',
-      dataCobertura: '10/08/2026',
+      datasCruzamento: ['10/08/2026', '12/08/2026'],
       dataParto: '12/10/2026',
       machos: 3,
       femeas: 2,
@@ -79,7 +80,7 @@ export default function MaternidadeScreen({ navigation }) {
       maeNome: 'Bella',
       maeRaca: 'Spitz Alemão',
       paiNome: 'Noan',
-      dataCobertura: '25/10/2026',
+      datasCruzamento: ['25/10/2026', '27/10/2026', '29/10/2026'],
       dataParto: '27/12/2026',
       machos: 0,
       femeas: 0,
@@ -92,7 +93,7 @@ export default function MaternidadeScreen({ navigation }) {
       maeNome: 'Valentina',
       maeRaca: 'Akita',
       paiNome: 'Thor',
-      dataCobertura: '10/03/2026',
+      datasCruzamento: ['10/03/2026'],
       dataParto: '12/05/2026',
       machos: 2,
       femeas: 3,
@@ -172,8 +173,112 @@ export default function MaternidadeScreen({ navigation }) {
     return formatado;
   }
 
-  function alterarDataCobertura(texto) {
-    setDataCobertura(aplicarMascaraData(texto));
+  function calcularPrevisaoParto(primeiraData) {
+    if (primeiraData.length !== 10) {
+      return '';
+    } else {
+      const partes = primeiraData.split('/');
+      if (partes.length !== 3) {
+        return '';
+      } else {
+        const dia = parseInt(partes[0], 10);
+        const mes = parseInt(partes[1], 10) - 1;
+        const ano = parseInt(partes[2], 10);
+        const dataBase = new Date(ano, mes, dia);
+        if (isNaN(dataBase.getTime())) {
+          return '';
+        } else {
+          dataBase.setDate(dataBase.getDate() + 63);
+          const diaFinal = String(dataBase.getDate()).padStart(2, '0');
+          const mesFinal = String(dataBase.getMonth() + 1).padStart(2, '0');
+          const anoFinal = String(dataBase.getFullYear());
+          return diaFinal + '/' + mesFinal + '/' + anoFinal;
+        }
+      }
+    }
+  }
+
+  function limparArrayDatas(lista) {
+    const validas = [];
+    for (let i = 0; i < lista.length; i++) {
+      const limpa = lista[i].trim();
+      if (limpa !== '') {
+        validas.push(limpa);
+      }
+    }
+    return validas;
+  }
+
+  function alterarDataCruzamentoNovo(indice, texto) {
+    const formatado = aplicarMascaraData(texto);
+    const copia = [];
+    for (let i = 0; i < datasCruzamento.length; i++) {
+      if (i === indice) {
+        copia.push(formatado);
+      } else {
+        copia.push(datasCruzamento[i]);
+      }
+    }
+    setDatasCruzamento(copia);
+  }
+
+  function adicionarDataCruzamentoNovo() {
+    const copia = [];
+    for (let i = 0; i < datasCruzamento.length; i++) {
+      copia.push(datasCruzamento[i]);
+    }
+    copia.push('');
+    setDatasCruzamento(copia);
+  }
+
+  function removerDataCruzamentoNovo(indice) {
+    if (datasCruzamento.length <= 1) {
+      return;
+    } else {
+      const copia = [];
+      for (let i = 0; i < datasCruzamento.length; i++) {
+        if (i !== indice) {
+          copia.push(datasCruzamento[i]);
+        }
+      }
+      setDatasCruzamento(copia);
+    }
+  }
+
+  function alterarDataCruzamentoEdit(indice, texto) {
+    const formatado = aplicarMascaraData(texto);
+    const copia = [];
+    for (let i = 0; i < editDatasCruzamento.length; i++) {
+      if (i === indice) {
+        copia.push(formatado);
+      } else {
+        copia.push(editDatasCruzamento[i]);
+      }
+    }
+    setEditDatasCruzamento(copia);
+  }
+
+  function adicionarDataCruzamentoEdit() {
+    const copia = [];
+    for (let i = 0; i < editDatasCruzamento.length; i++) {
+      copia.push(editDatasCruzamento[i]);
+    }
+    copia.push('');
+    setEditDatasCruzamento(copia);
+  }
+
+  function removerDataCruzamentoEdit(indice) {
+    if (editDatasCruzamento.length <= 1) {
+      return;
+    } else {
+      const copia = [];
+      for (let i = 0; i < editDatasCruzamento.length; i++) {
+        if (i !== indice) {
+          copia.push(editDatasCruzamento[i]);
+        }
+      }
+      setEditDatasCruzamento(copia);
+    }
   }
 
   function alterarDataParto(texto) {
@@ -189,6 +294,18 @@ export default function MaternidadeScreen({ navigation }) {
     setEditMaeNome(item.maeNome);
     setEditMaeRaca(item.maeRaca);
     setEditPaiNome(item.paiNome);
+
+    const datasIniciais = [];
+    if (item.datasCruzamento) {
+      for (let i = 0; i < item.datasCruzamento.length; i++) {
+        datasIniciais.push(item.datasCruzamento[i]);
+      }
+    }
+    if (datasIniciais.length === 0) {
+      datasIniciais.push('');
+    }
+    setEditDatasCruzamento(datasIniciais);
+
     setEditDataParto(item.dataParto);
     setEditQtdMachos(String(item.machos));
     setEditQtdFemeas(String(item.femeas));
@@ -206,7 +323,15 @@ export default function MaternidadeScreen({ navigation }) {
   }
 
   function salvarEdicaoNinhada() {
-    const partoLimpo = editDataParto.trim();
+    const datasValidas = limparArrayDatas(editDatasCruzamento);
+    let partoLimpo = editDataParto.trim();
+
+    if (partoLimpo === '') {
+      if (datasValidas.length > 0) {
+        partoLimpo = calcularPrevisaoParto(datasValidas[0]);
+      }
+    }
+
     if (partoLimpo === '') {
       return;
     } else {
@@ -234,7 +359,7 @@ export default function MaternidadeScreen({ navigation }) {
             maeNome: atual.maeNome,
             maeRaca: atual.maeRaca,
             paiNome: atual.paiNome,
-            dataCobertura: atual.dataCobertura,
+            datasCruzamento: datasValidas,
             dataParto: partoLimpo,
             machos: machosNum,
             femeas: femeasNum,
@@ -298,8 +423,14 @@ export default function MaternidadeScreen({ navigation }) {
   }
 
   function salvarNovaNinhada() {
-    const coberturaLimpa = dataCobertura.trim();
-    const partoLimpo = dataParto.trim();
+    const datasValidas = limparArrayDatas(datasCruzamento);
+    let partoLimpo = dataParto.trim();
+
+    if (partoLimpo === '') {
+      if (datasValidas.length > 0) {
+        partoLimpo = calcularPrevisaoParto(datasValidas[0]);
+      }
+    }
 
     if (maeSelecionada === '') {
       return;
@@ -308,11 +439,6 @@ export default function MaternidadeScreen({ navigation }) {
     } else if (partoLimpo === '') {
       return;
     } else {
-      let coberturaFinal = 'Não informada';
-      if (coberturaLimpa !== '') {
-        coberturaFinal = coberturaLimpa;
-      }
-
       let machosNum = parseInt(qtdMachos, 10);
       if (isNaN(machosNum)) {
         machosNum = 0;
@@ -338,7 +464,7 @@ export default function MaternidadeScreen({ navigation }) {
         maeNome: maeSelecionada,
         maeRaca: obterRacaDaLista(matrizesDisponiveis, maeSelecionada),
         paiNome: paiSelecionado,
-        dataCobertura: coberturaFinal,
+        datasCruzamento: datasValidas,
         dataParto: partoLimpo,
         machos: machosNum,
         femeas: femeasNum,
@@ -360,7 +486,7 @@ export default function MaternidadeScreen({ navigation }) {
       setSeletorPaiAberto(false);
       setBuscaMaeModal('');
       setBuscaPaiModal('');
-      setDataCobertura('');
+      setDatasCruzamento(['']);
       setDataParto('');
       setQtdMachos('0');
       setQtdFemeas('0');
@@ -368,6 +494,124 @@ export default function MaternidadeScreen({ navigation }) {
       setStatusNinhada('Amamentando');
       setObservacoes('');
       setModalVisivel(false);
+    }
+  }
+
+  function renderizarBotaoRemoverData(total, aoRemover) {
+    if (total > 1) {
+      return (
+        <TouchableOpacity
+          style={styles.botaoRemoverDataLinha}
+          onPress={aoRemover}
+          activeOpacity={0.75}
+        >
+          <Feather name="trash-2" size={16} color="#EF4444" />
+        </TouchableOpacity>
+      );
+    } else {
+      return null;
+    }
+  }
+
+  function renderizarCamposDatasCruzamentoNovo() {
+    return (
+      <View style={styles.listaDatasDinamicas}>
+        {datasCruzamento.map(function (dataValor, indice) {
+          return (
+            <View key={String(indice)} style={styles.linhaInputDataDinamica}>
+              <TextInput
+                style={styles.inputDataDinamica}
+                placeholder="DD/MM/AAAA"
+                placeholderTextColor="#9CA3AF"
+                keyboardType="numeric"
+                maxLength={10}
+                value={dataValor}
+                onChangeText={function (texto) {
+                  alterarDataCruzamentoNovo(indice, texto);
+                }}
+              />
+              {renderizarBotaoRemoverData(datasCruzamento.length, function () {
+                removerDataCruzamentoNovo(indice);
+              })}
+            </View>
+          );
+        })}
+
+        <TouchableOpacity
+          style={styles.botaoAdicionarData}
+          onPress={adicionarDataCruzamentoNovo}
+          activeOpacity={0.8}
+        >
+          <Feather name="plus" size={14} color="#D97706" />
+          <Text style={styles.botaoAdicionarDataTexto}>
+            Adicionar outro dia de cruzamento
+          </Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  function renderizarCamposDatasCruzamentoEdit() {
+    return (
+      <View style={styles.listaDatasDinamicas}>
+        {editDatasCruzamento.map(function (dataValor, indice) {
+          return (
+            <View key={String(indice)} style={styles.linhaInputDataDinamica}>
+              <TextInput
+                style={styles.inputDataDinamica}
+                placeholder="DD/MM/AAAA"
+                placeholderTextColor="#9CA3AF"
+                keyboardType="numeric"
+                maxLength={10}
+                value={dataValor}
+                onChangeText={function (texto) {
+                  alterarDataCruzamentoEdit(indice, texto);
+                }}
+              />
+              {renderizarBotaoRemoverData(editDatasCruzamento.length, function () {
+                removerDataCruzamentoEdit(indice);
+              })}
+            </View>
+          );
+        })}
+
+        <TouchableOpacity
+          style={styles.botaoAdicionarData}
+          onPress={adicionarDataCruzamentoEdit}
+          activeOpacity={0.8}
+        >
+          <Feather name="plus" size={14} color="#D97706" />
+          <Text style={styles.botaoAdicionarDataTexto}>
+            Adicionar outro dia de cruzamento
+          </Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  function renderizarChipsDatasCruzamento(datas) {
+    let temDatas = false;
+    if (datas) {
+      if (datas.length > 0) {
+        temDatas = true;
+      }
+    }
+
+    if (temDatas === false) {
+      return <Text style={styles.dataValor}>Não informada</Text>;
+    } else {
+      return (
+        <View style={styles.chipsDatasContainer}>
+          {datas.map(function (dataTexto, idx) {
+            return (
+              <View key={String(idx)} style={styles.chipDataCruzamento}>
+                <Feather name="calendar" size={11} color="#D97706" />
+                <Text style={styles.chipDataCruzamentoTexto}>{dataTexto}</Text>
+              </View>
+            );
+          })}
+        </View>
+      );
     }
   }
 
@@ -747,18 +991,18 @@ export default function MaternidadeScreen({ navigation }) {
                   </View>
                 </View>
 
-                <View style={styles.cardDatasContainer}>
-                  <View style={styles.dataColuna}>
+                <View style={styles.cardDatasBlocoEmpilhado}>
+                  <View style={styles.blocoCruzamentoCard}>
                     <View style={styles.dataLabelLinha}>
                       <Feather name="heart" size={12} color="#D97706" />
-                      <Text style={styles.dataLabel}>Cobertura</Text>
+                      <Text style={styles.dataLabel}>Datas de Cruzamento</Text>
                     </View>
-                    <Text style={styles.dataValor}>{item.dataCobertura}</Text>
+                    {renderizarChipsDatasCruzamento(item.datasCruzamento)}
                   </View>
 
-                  <View style={styles.dataDivisor} />
+                  <View style={styles.divisorHorizontalDatas} />
 
-                  <View style={styles.dataColuna}>
+                  <View style={styles.linhaPrevisaoPartoCard}>
                     <View style={styles.dataLabelLinha}>
                       <Feather name="calendar" size={12} color="#10B981" />
                       <Text style={styles.dataLabel}>Parto / Previsão</Text>
@@ -970,32 +1214,22 @@ export default function MaternidadeScreen({ navigation }) {
                 {renderizarPainelSeletorPai()}
               </View>
 
-              <View style={styles.linhaDatasModal}>
-                <View style={styles.colunaDataModal}>
-                  <Text style={styles.labelModal}>Data Cobertura</Text>
-                  <TextInput
-                    style={styles.inputModal}
-                    placeholder="DD/MM/AAAA"
-                    placeholderTextColor="#9CA3AF"
-                    keyboardType="numeric"
-                    maxLength={10}
-                    value={dataCobertura}
-                    onChangeText={alterarDataCobertura}
-                  />
-                </View>
+              <View style={styles.campoModal}>
+                <Text style={styles.labelModal}>Datas de Cruzamento</Text>
+                {renderizarCamposDatasCruzamentoNovo()}
+              </View>
 
-                <View style={styles.colunaDataModal}>
-                  <Text style={styles.labelModal}>Parto / Previsão *</Text>
-                  <TextInput
-                    style={styles.inputModal}
-                    placeholder="DD/MM/AAAA"
-                    placeholderTextColor="#9CA3AF"
-                    keyboardType="numeric"
-                    maxLength={10}
-                    value={dataParto}
-                    onChangeText={alterarDataParto}
-                  />
-                </View>
+              <View style={styles.campoModal}>
+                <Text style={styles.labelModal}>Parto / Previsão *</Text>
+                <TextInput
+                  style={styles.inputModal}
+                  placeholder="DD/MM/AAAA (ou deixe vazio para +63 dias)"
+                  placeholderTextColor="#9CA3AF"
+                  keyboardType="numeric"
+                  maxLength={10}
+                  value={dataParto}
+                  onChangeText={alterarDataParto}
+                />
               </View>
 
               <View style={styles.caixaFilhotesModal}>
@@ -1144,6 +1378,11 @@ export default function MaternidadeScreen({ navigation }) {
                     <Text style={obterEstiloTextoStatusEditModal('Encerrada')}>Encerrada</Text>
                   </TouchableOpacity>
                 </View>
+              </View>
+
+              <View style={styles.campoModal}>
+                <Text style={styles.labelModal}>Datas de Cruzamento</Text>
+                {renderizarCamposDatasCruzamentoEdit()}
               </View>
 
               <View style={styles.campoModal}>
@@ -1957,5 +2196,94 @@ const styles = StyleSheet.create({
     backgroundColor: '#EF4444',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  cardDatasBlocoEmpilhado: {
+    backgroundColor: '#FAF8F5',
+    borderWidth: 1,
+    borderColor: '#EFECE6',
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    marginBottom: 10,
+  },
+  blocoCruzamentoCard: {
+    marginBottom: 8,
+  },
+  divisorHorizontalDatas: {
+    height: 1,
+    backgroundColor: '#EFECE6',
+    marginBottom: 8,
+  },
+  linhaPrevisaoPartoCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  chipsDatasContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 4,
+  },
+  chipDataCruzamento: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  chipDataCruzamentoTexto: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#92400E',
+  },
+  listaDatasDinamicas: {
+    gap: 8,
+  },
+  linhaInputDataDinamica: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  inputDataDinamica: {
+    flex: 1,
+    backgroundColor: '#FAF8F5',
+    borderWidth: 1,
+    borderColor: '#EFECE6',
+    borderRadius: 14,
+    height: 44,
+    paddingHorizontal: 14,
+    fontSize: 13,
+    color: '#1C1105',
+  },
+  botaoRemoverDataLinha: {
+    width: 40,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  botaoAdicionarData: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#D97706',
+  },
+  botaoAdicionarDataTexto: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#D97706',
   },
 });
