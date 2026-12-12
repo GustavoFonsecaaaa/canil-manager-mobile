@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   SafeAreaView,
   ScrollView,
@@ -7,86 +7,158 @@ import {
   TextInput,
   TouchableOpacity,
   Modal,
+  Alert,
+  ActivityIndicator,
+  RefreshControl,
   StyleSheet,
   StatusBar,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import {
+  vacinasApi,
+  cachorrosApi,
+  extrairMensagemErro,
+  converterDataBrParaIso,
+  converterDataIsoParaBr,
+} from '../../services/api';
 
 export default function VacinasScreen({ navigation }) {
   const [busca, setBusca] = useState('');
   const [filtroStatus, setFiltroStatus] = useState('todas');
   const [modalVisivel, setModalVisivel] = useState(false);
 
-  const caesDisponiveis = [
-    { id: '1', nome: 'Valentina', raca: 'Akita', inicial: 'V' },
-    { id: '2', nome: 'Noan', raca: 'Spitz Alemão', inicial: 'N' },
-    { id: '3', nome: 'Linda', raca: 'Golden Retriever', inicial: 'L' },
-    { id: '4', nome: 'Kira', raca: 'Lulu da Pomerânia', inicial: 'K' },
-    { id: '5', nome: 'Thor', raca: 'Pastor Alemão', inicial: 'T' },
-    { id: '6', nome: 'Mel', raca: 'Golden Retriever', inicial: 'M' },
-  ];
+  const [carregando, setCarregando] = useState(true);
+  const [atualizando, setAtualizando] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const [erroTela, setErroTela] = useState('');
 
-  const [caoSelecionado, setCaoSelecionado] = useState('');
+  const [caesDisponiveis, setCaesDisponiveis] = useState([]);
+  const [listaVacinas, setListaVacinas] = useState([]);
+
+  const [caoSelecionadoId, setCaoSelecionadoId] = useState('');
+  const [caoSelecionadoNome, setCaoSelecionadoNome] = useState('');
+  const [caoSelecionadoRaca, setCaoSelecionadoRaca] = useState('');
   const [seletorCaoAberto, setSeletorCaoAberto] = useState(false);
   const [buscaCaoModal, setBuscaCaoModal] = useState('');
   const [nomeVacina, setNomeVacina] = useState('');
   const [dataAplicacao, setDataAplicacao] = useState('');
   const [dataProximaDose, setDataProximaDose] = useState('');
-  const [observacoes, setObservacoes] = useState('');
 
   const [modalEditarVisivel, setModalEditarVisivel] = useState(false);
   const [modalExcluirVisivel, setModalExcluirVisivel] = useState(false);
   const [editId, setEditId] = useState('');
+  const [editCachorroId, setEditCachorroId] = useState('');
   const [editCaoNome, setEditCaoNome] = useState('');
   const [editCaoRaca, setEditCaoRaca] = useState('');
   const [editVacinaNome, setEditVacinaNome] = useState('');
   const [editDataAplicacao, setEditDataAplicacao] = useState('');
   const [editDataProximaDose, setEditDataProximaDose] = useState('');
-  const [editStatus, setEditStatus] = useState('Em dia');
-  const [editObservacoes, setEditObservacoes] = useState('');
 
-  const [listaVacinas, setListaVacinas] = useState([
-    {
-      id: '1',
-      vacina: 'V10 Polivalente',
-      caoNome: 'Valentina',
-      caoRaca: 'Akita',
-      dataAplicacao: '10/04/2026',
-      proximaDose: '10/04/2027',
-      status: 'Em dia',
-      observacoes: 'Reforço anual aplicado sem reações.',
-    },
-    {
-      id: '2',
-      vacina: 'Antirrábica',
-      caoNome: 'Noan',
-      caoRaca: 'Spitz Alemão',
-      dataAplicacao: '15/12/2025',
-      proximaDose: '15/12/2026',
-      status: 'Pendente',
-      observacoes: 'Agendar reforço para a próxima semana.',
-    },
-    {
-      id: '3',
-      vacina: 'Gripe Canina',
-      caoNome: 'Linda',
-      caoRaca: 'Golden Retriever',
-      dataAplicacao: '02/11/2025',
-      proximaDose: '02/11/2026',
-      status: 'Atrasada',
-      observacoes: 'Dose vencida, prioridade alta de aplicação.',
-    },
-    {
-      id: '4',
-      vacina: 'Giardíase',
-      caoNome: 'Kira',
-      caoRaca: 'Lulu da Pomerânia',
-      dataAplicacao: '20/09/2026',
-      proximaDose: '20/09/2027',
-      status: 'Em dia',
-      observacoes: 'Primeira dose de filhote concluída.',
-    },
-  ]);
+  function calcularStatusVacina(proximaIso) {
+    if (!proximaIso) {
+      return 'Em dia';
+    }
+    const partes = String(proximaIso).slice(0, 10).split('-');
+    if (partes.length !== 3) {
+      return 'Em dia';
+    }
+    const dataAlvo = new Date(
+      parseInt(partes[0], 10),
+      parseInt(partes[1], 10) - 1,
+      parseInt(partes[2], 10)
+    );
+    const hoje = new Date();
+    hoje.setHours(0, 0, 0, 0);
+
+    const diffDias = Math.ceil((dataAlvo.getTime() - hoje.getTime()) / (1000 * 60 * 60 * 24));
+    if (diffDias < 0) {
+      return 'Atrasada';
+    } else if (diffDias <= 7) {
+      return 'Pendente';
+    } else {
+      return 'Em dia';
+    }
+  }
+
+  async function carregarDados(ehRefresh) {
+    if (ehRefresh === true) {
+      setAtualizando(true);
+    } else {
+      setCarregando(true);
+    }
+    setErroTela('');
+
+    try {
+      const [respVacinas, respCaes] = await Promise.all([
+        vacinasApi.listar(),
+        cachorrosApi.listar(),
+      ]);
+
+      if (Array.isArray(respCaes.data)) {
+        const caesMapeados = [];
+        for (let i = 0; i < respCaes.data.length; i++) {
+          const c = respCaes.data[i];
+          let nomeC = 'Sem nome';
+          if (c.nome) {
+            nomeC = String(c.nome);
+          }
+          let racaC = 'Raça não informada';
+          if (c.raca) {
+            racaC = String(c.raca);
+          }
+          caesMapeados.push({
+            id: String(c.id),
+            nome: nomeC,
+            raca: racaC,
+            inicial: nomeC.charAt(0).toUpperCase(),
+          });
+        }
+        setCaesDisponiveis(caesMapeados);
+      }
+
+      if (Array.isArray(respVacinas.data)) {
+        const vacinasMapeadas = [];
+        for (let i = 0; i < respVacinas.data.length; i++) {
+          const v = respVacinas.data[i];
+          let nomeCao = 'Cachorro';
+          if (v.cachorro_nome) {
+            nomeCao = String(v.cachorro_nome);
+          }
+          let racaCao = '';
+          if (v.cachorro_raca) {
+            racaCao = String(v.cachorro_raca);
+          }
+          vacinasMapeadas.push({
+            id: String(v.id),
+            cachorroId: String(v.cachorro_id),
+            vacina: v.nome_vacina,
+            caoNome: nomeCao,
+            caoRaca: racaCao,
+            dataAplicacao: converterDataIsoParaBr(v.data_aplicacao),
+            proximaDose: converterDataIsoParaBr(v.proxima_dose),
+            status: calcularStatusVacina(v.proxima_dose),
+          });
+        }
+        setListaVacinas(vacinasMapeadas);
+      }
+    } catch (erro) {
+      const msg = extrairMensagemErro(erro, 'Não foi possível carregar as vacinas.');
+      setErroTela(msg);
+    }
+
+    setCarregando(false);
+    setAtualizando(false);
+  }
+
+  useEffect(function () {
+    carregarDados(false);
+
+    const removerListener = navigation.addListener('focus', function () {
+      carregarDados(false);
+    });
+
+    return removerListener;
+  }, [navigation]);
 
   function irParaPerfil() {
     navigation.navigate('Perfil');
@@ -99,6 +171,9 @@ export default function VacinasScreen({ navigation }) {
   }
 
   function fecharModalVacina() {
+    if (salvando === true) {
+      return;
+    }
     setSeletorCaoAberto(false);
     setBuscaCaoModal('');
     setModalVisivel(false);
@@ -112,8 +187,10 @@ export default function VacinasScreen({ navigation }) {
     }
   }
 
-  function selecionarCaoDropdown(nomeCao) {
-    setCaoSelecionado(nomeCao);
+  function selecionarCaoDropdown(cao) {
+    setCaoSelecionadoId(cao.id);
+    setCaoSelecionadoNome(cao.nome);
+    setCaoSelecionadoRaca(cao.raca);
     setBuscaCaoModal('');
     setSeletorCaoAberto(false);
   }
@@ -154,62 +231,105 @@ export default function VacinasScreen({ navigation }) {
     setEditDataProximaDose(aplicarMascaraData(texto));
   }
 
+  async function salvarNovaVacina() {
+    if (salvando === true) {
+      return;
+    }
+    const vacinaLimpa = nomeVacina.trim();
+    const aplicacaoLimpa = dataAplicacao.trim();
+    const proximaLimpa = dataProximaDose.trim();
+
+    if (caoSelecionadoId === '') {
+      Alert.alert('Atenção', 'Selecione um cachorro.');
+      return;
+    } else if (vacinaLimpa === '') {
+      Alert.alert('Atenção', 'Informe o nome da vacina.');
+      return;
+    } else if (aplicacaoLimpa.length !== 10) {
+      Alert.alert('Atenção', 'Informe a data de aplicação no formato DD/MM/AAAA.');
+      return;
+    } else if (proximaLimpa.length !== 10) {
+      Alert.alert('Atenção', 'Informe a data da próxima dose no formato DD/MM/AAAA.');
+      return;
+    } else {
+      setSalvando(true);
+      try {
+        await vacinasApi.cadastrar({
+          cachorro_id: Number(caoSelecionadoId),
+          nome_vacina: vacinaLimpa,
+          data_aplicacao: converterDataBrParaIso(aplicacaoLimpa),
+          proxima_dose: converterDataBrParaIso(proximaLimpa),
+        });
+
+        setCaoSelecionadoId('');
+        setCaoSelecionadoNome('');
+        setCaoSelecionadoRaca('');
+        setSeletorCaoAberto(false);
+        setBuscaCaoModal('');
+        setNomeVacina('');
+        setDataAplicacao('');
+        setDataProximaDose('');
+        setModalVisivel(false);
+        await carregarDados(false);
+      } catch (erro) {
+        const msg = extrairMensagemErro(erro, 'Não foi possível registrar a vacina.');
+        Alert.alert('Erro', msg);
+      }
+      setSalvando(false);
+    }
+  }
+
   function abrirModalEditarVacina(item) {
     setEditId(item.id);
+    setEditCachorroId(item.cachorroId);
     setEditCaoNome(item.caoNome);
     setEditCaoRaca(item.caoRaca);
     setEditVacinaNome(item.vacina);
     setEditDataAplicacao(item.dataAplicacao);
-    if (item.proximaDose === 'Em aberto') {
-      setEditDataProximaDose('');
-    } else {
-      setEditDataProximaDose(item.proximaDose);
-    }
-    setEditStatus(item.status);
-    setEditObservacoes(item.observacoes);
+    setEditDataProximaDose(item.proximaDose);
     setModalEditarVisivel(true);
   }
 
   function fecharModalEditarVacina() {
+    if (salvando === true) {
+      return;
+    }
     setModalEditarVisivel(false);
   }
 
-  function salvarEdicaoVacina() {
+  async function salvarEdicaoVacina() {
+    if (salvando === true) {
+      return;
+    }
     const vacinaLimpa = editVacinaNome.trim();
     const aplicacaoLimpa = editDataAplicacao.trim();
     const proximaLimpa = editDataProximaDose.trim();
 
     if (vacinaLimpa === '') {
+      Alert.alert('Atenção', 'Informe o nome da vacina.');
       return;
-    } else if (aplicacaoLimpa === '') {
+    } else if (aplicacaoLimpa.length !== 10) {
+      Alert.alert('Atenção', 'Informe a data de aplicação no formato DD/MM/AAAA.');
+      return;
+    } else if (proximaLimpa.length !== 10) {
+      Alert.alert('Atenção', 'Informe a data da próxima dose no formato DD/MM/AAAA.');
       return;
     } else {
-      let reforcoFinal = 'Em aberto';
-      if (proximaLimpa !== '') {
-        reforcoFinal = proximaLimpa;
+      setSalvando(true);
+      try {
+        await vacinasApi.atualizar(editId, {
+          cachorro_id: Number(editCachorroId),
+          nome_vacina: vacinaLimpa,
+          data_aplicacao: converterDataBrParaIso(aplicacaoLimpa),
+          proxima_dose: converterDataBrParaIso(proximaLimpa),
+        });
+        setModalEditarVisivel(false);
+        await carregarDados(false);
+      } catch (erro) {
+        const msg = extrairMensagemErro(erro, 'Não foi possível atualizar a vacina.');
+        Alert.alert('Erro', msg);
       }
-
-      const listaAtualizada = [];
-      for (let i = 0; i < listaVacinas.length; i++) {
-        const atual = listaVacinas[i];
-        if (atual.id === editId) {
-          listaAtualizada.push({
-            id: atual.id,
-            vacina: vacinaLimpa,
-            caoNome: atual.caoNome,
-            caoRaca: atual.caoRaca,
-            dataAplicacao: aplicacaoLimpa,
-            proximaDose: reforcoFinal,
-            status: editStatus,
-            observacoes: editObservacoes.trim(),
-          });
-        } else {
-          listaAtualizada.push(atual);
-        }
-      }
-
-      setListaVacinas(listaAtualizada);
-      setModalEditarVisivel(false);
+      setSalvando(false);
     }
   }
 
@@ -222,91 +342,20 @@ export default function VacinasScreen({ navigation }) {
     setModalExcluirVisivel(false);
   }
 
-  function confirmarExclusaoVacina() {
-    const listaRestante = [];
-    for (let i = 0; i < listaVacinas.length; i++) {
-      if (listaVacinas[i].id !== editId) {
-        listaRestante.push(listaVacinas[i]);
-      }
-    }
-    setListaVacinas(listaRestante);
-    setModalExcluirVisivel(false);
-  }
-
-  function obterEstiloStatusEdit(opcao) {
-    if (editStatus === opcao) {
-      return [styles.opcaoStatusBotao, styles.opcaoStatusBotaoAtivo];
-    } else {
-      return styles.opcaoStatusBotao;
-    }
-  }
-
-  function obterEstiloTextoStatusEdit(opcao) {
-    if (editStatus === opcao) {
-      return [styles.opcaoStatusTexto, styles.opcaoStatusTextoAtivo];
-    } else {
-      return styles.opcaoStatusTexto;
-    }
-  }
-
-  function obterRacaDoCao(nomeCao) {
-    for (let i = 0; i < caesDisponiveis.length; i++) {
-      if (caesDisponiveis[i].nome === nomeCao) {
-        return caesDisponiveis[i].raca;
-      }
-    }
-    return 'Raça não informada';
-  }
-
-  function salvarNovaVacina() {
-    const vacinaLimpa = nomeVacina.trim();
-    const aplicacaoLimpa = dataAplicacao.trim();
-    const proximaLimpa = dataProximaDose.trim();
-
-    if (caoSelecionado === '') {
+  async function confirmarExclusaoVacina() {
+    if (salvando === true) {
       return;
-    } else if (vacinaLimpa === '') {
-      return;
-    } else if (aplicacaoLimpa === '') {
-      return;
-    } else {
-      let reforcoFinal = 'Em aberto';
-      if (proximaLimpa !== '') {
-        reforcoFinal = proximaLimpa;
-      }
-
-      let obsFinal = 'Aplicação registada no aplicativo.';
-      if (observacoes.trim() !== '') {
-        obsFinal = observacoes.trim();
-      }
-
-      const novoRegistro = {
-        id: String(listaVacinas.length + 1),
-        vacina: vacinaLimpa,
-        caoNome: caoSelecionado,
-        caoRaca: obterRacaDoCao(caoSelecionado),
-        dataAplicacao: aplicacaoLimpa,
-        proximaDose: reforcoFinal,
-        status: 'Em dia',
-        observacoes: obsFinal,
-      };
-
-      const novaLista = [];
-      novaLista.push(novoRegistro);
-      for (let i = 0; i < listaVacinas.length; i++) {
-        novaLista.push(listaVacinas[i]);
-      }
-
-      setListaVacinas(novaLista);
-      setCaoSelecionado('');
-      setSeletorCaoAberto(false);
-      setBuscaCaoModal('');
-      setNomeVacina('');
-      setDataAplicacao('');
-      setDataProximaDose('');
-      setObservacoes('');
-      setModalVisivel(false);
     }
+    setSalvando(true);
+    try {
+      await vacinasApi.excluir(editId);
+      setModalExcluirVisivel(false);
+      await carregarDados(false);
+    } catch (erro) {
+      const msg = extrairMensagemErro(erro, 'Não foi possível excluir a vacina.');
+      Alert.alert('Erro', msg);
+    }
+    setSalvando(false);
   }
 
   function contarPorStatus(statusAlvo) {
@@ -336,15 +385,15 @@ export default function VacinasScreen({ navigation }) {
   }
 
   function obterTextoSeletorCao() {
-    if (caoSelecionado === '') {
+    if (caoSelecionadoId === '') {
       return 'Selecione um cachorro...';
     } else {
-      return caoSelecionado + ' • ' + obterRacaDoCao(caoSelecionado);
+      return caoSelecionadoNome + ' • ' + caoSelecionadoRaca;
     }
   }
 
   function obterEstiloTextoSeletorCao() {
-    if (caoSelecionado === '') {
+    if (caoSelecionadoId === '') {
       return styles.seletorPlaceholderTexto;
     } else {
       return styles.seletorValorTexto;
@@ -381,16 +430,16 @@ export default function VacinasScreen({ navigation }) {
     return filtrados;
   }
 
-  function renderizarCheckItemDropdown(nomeCao) {
-    if (caoSelecionado === nomeCao) {
+  function renderizarCheckItemDropdown(idCao) {
+    if (caoSelecionadoId === idCao) {
       return <Feather name="check" size={16} color="#D97706" />;
     } else {
       return null;
     }
   }
 
-  function obterEstiloItemDropdown(nomeCao) {
-    if (caoSelecionado === nomeCao) {
+  function obterEstiloItemDropdown(idCao) {
+    if (caoSelecionadoId === idCao) {
       return [styles.dropdownItemCao, styles.dropdownItemCaoAtivo];
     } else {
       return styles.dropdownItemCao;
@@ -411,8 +460,8 @@ export default function VacinasScreen({ navigation }) {
         return (
           <TouchableOpacity
             key={cao.id}
-            style={obterEstiloItemDropdown(cao.nome)}
-            onPress={() => selecionarCaoDropdown(cao.nome)}
+            style={obterEstiloItemDropdown(cao.id)}
+            onPress={() => selecionarCaoDropdown(cao)}
             activeOpacity={0.75}
           >
             <View style={styles.dropdownAvatarBox}>
@@ -422,7 +471,7 @@ export default function VacinasScreen({ navigation }) {
               <Text style={styles.dropdownNomeCao}>{cao.nome}</Text>
               <Text style={styles.dropdownRacaCao}>{cao.raca}</Text>
             </View>
-            {renderizarCheckItemDropdown(cao.nome)}
+            {renderizarCheckItemDropdown(cao.id)}
           </TouchableOpacity>
         );
       });
@@ -480,14 +529,6 @@ export default function VacinasScreen({ navigation }) {
     }
   }
 
-  function renderizarObservacaoCard(textoObs) {
-    if (textoObs !== '') {
-      return <Text style={styles.cardObservacao}>{textoObs}</Text>;
-    } else {
-      return null;
-    }
-  }
-
   function filtrarVacinas() {
     const termo = busca.trim().toLowerCase();
     const resultado = [];
@@ -516,9 +557,9 @@ export default function VacinasScreen({ navigation }) {
       if (termo === '') {
         passaBusca = true;
       } else {
-        const vacinaMin = item.vacina.toLowerCase();
-        const caoMin = item.caoNome.toLowerCase();
-        const racaMin = item.caoRaca.toLowerCase();
+        const vacinaMin = String(item.vacina).toLowerCase();
+        const caoMin = String(item.caoNome).toLowerCase();
+        const racaMin = String(item.caoRaca).toLowerCase();
         if (vacinaMin.includes(termo)) {
           passaBusca = true;
         } else if (caoMin.includes(termo)) {
@@ -538,71 +579,90 @@ export default function VacinasScreen({ navigation }) {
     return resultado;
   }
 
-  function renderizarListagemVacinas() {
-    const itensFiltrados = filtrarVacinas();
-
-    if (itensFiltrados.length === 0) {
+  function renderizarBannerErro() {
+    if (erroTela !== '') {
       return (
-        <View style={styles.emptyStateCard}>
-          <View style={styles.emptyStateIconeBox}>
-            <Feather name="shield" size={22} color="#6B7280" />
-          </View>
-          <Text style={styles.emptyStateTitulo}>Nenhuma vacina encontrada</Text>
-          <Text style={styles.emptyStateSubtitulo}>
-            Não há registros correspondentes aos filtros aplicados.
-          </Text>
+        <View style={styles.bannerErro}>
+          <Text style={styles.bannerErroTexto}>{erroTela}</Text>
         </View>
       );
     } else {
+      return null;
+    }
+  }
+
+  function renderizarListagemVacinas() {
+    if (carregando === true) {
       return (
-        <View style={styles.listaVacinasContainer}>
-          {itensFiltrados.map(function (item) {
-            return (
-              <TouchableOpacity
-                key={item.id}
-                style={styles.cardVacina}
-                onPress={() => abrirModalEditarVacina(item)}
-                activeOpacity={0.8}
-              >
-                <View style={styles.cardVacinaTopo}>
-                  <View style={styles.cardVacinaTituloGrupo}>
-                    <Text style={styles.cardVacinaNome}>{item.vacina}</Text>
-                    <Text style={styles.cardVacinaCao}>
-                      {item.caoNome} • {item.caoRaca}
-                    </Text>
-                  </View>
-                  <View style={styles.cardVacinaTopoDireita}>
-                    {renderizarTagStatus(item.status)}
-                    <Feather name="edit-2" size={14} color="#9CA3AF" />
-                  </View>
-                </View>
-
-                <View style={styles.cardDatasContainer}>
-                  <View style={styles.dataColuna}>
-                    <View style={styles.dataLabelLinha}>
-                      <Feather name="calendar" size={12} color="#6B7280" />
-                      <Text style={styles.dataLabel}>Aplicação</Text>
-                    </View>
-                    <Text style={styles.dataValor}>{item.dataAplicacao}</Text>
-                  </View>
-
-                  <View style={styles.dataDivisor} />
-
-                  <View style={styles.dataColuna}>
-                    <View style={styles.dataLabelLinha}>
-                      <Feather name="clock" size={12} color="#D97706" />
-                      <Text style={styles.dataLabel}>Próxima Dose</Text>
-                    </View>
-                    <Text style={styles.dataValor}>{item.proximaDose}</Text>
-                  </View>
-                </View>
-
-                {renderizarObservacaoCard(item.observacoes)}
-              </TouchableOpacity>
-            );
-          })}
+        <View style={styles.loadingBox}>
+          <ActivityIndicator size="large" color="#D97706" />
+          <Text style={styles.loadingTexto}>Carregando vacinas...</Text>
         </View>
       );
+    } else {
+      const itensFiltrados = filtrarVacinas();
+
+      if (itensFiltrados.length === 0) {
+        return (
+          <View style={styles.emptyStateCard}>
+            <View style={styles.emptyStateIconeBox}>
+              <Feather name="shield" size={22} color="#6B7280" />
+            </View>
+            <Text style={styles.emptyStateTitulo}>Nenhuma vacina encontrada</Text>
+            <Text style={styles.emptyStateSubtitulo}>
+              Não há registros correspondentes aos filtros aplicados.
+            </Text>
+          </View>
+        );
+      } else {
+        return (
+          <View style={styles.listaVacinasContainer}>
+            {itensFiltrados.map(function (item) {
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  style={styles.cardVacina}
+                  onPress={() => abrirModalEditarVacina(item)}
+                  activeOpacity={0.8}
+                >
+                  <View style={styles.cardVacinaTopo}>
+                    <View style={styles.cardVacinaTituloGrupo}>
+                      <Text style={styles.cardVacinaNome}>{item.vacina}</Text>
+                      <Text style={styles.cardVacinaCao}>
+                        {item.caoNome} • {item.caoRaca}
+                      </Text>
+                    </View>
+                    <View style={styles.cardVacinaTopoDireita}>
+                      {renderizarTagStatus(item.status)}
+                      <Feather name="edit-2" size={14} color="#9CA3AF" />
+                    </View>
+                  </View>
+
+                  <View style={styles.cardDatasContainer}>
+                    <View style={styles.dataColuna}>
+                      <View style={styles.dataLabelLinha}>
+                        <Feather name="calendar" size={12} color="#6B7280" />
+                        <Text style={styles.dataLabel}>Aplicação</Text>
+                      </View>
+                      <Text style={styles.dataValor}>{item.dataAplicacao}</Text>
+                    </View>
+
+                    <View style={styles.dataDivisor} />
+
+                    <View style={styles.dataColuna}>
+                      <View style={styles.dataLabelLinha}>
+                        <Feather name="clock" size={12} color="#D97706" />
+                        <Text style={styles.dataLabel}>Próxima Dose</Text>
+                      </View>
+                      <Text style={styles.dataValor}>{item.proximaDose}</Text>
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        );
+      }
     }
   }
 
@@ -630,6 +690,14 @@ export default function VacinasScreen({ navigation }) {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={atualizando}
+            onRefresh={() => carregarDados(true)}
+            colors={['#D97706']}
+            tintColor="#D97706"
+          />
+        }
       >
         <View style={styles.topoPaginaLinha}>
           <View style={styles.topoTextos}>
@@ -648,6 +716,8 @@ export default function VacinasScreen({ navigation }) {
             <Text style={styles.botaoRegistrarTexto}>Registrar Vacina</Text>
           </TouchableOpacity>
         </View>
+
+        {renderizarBannerErro()}
 
         <View style={styles.gridKpis}>
           <View style={styles.kpiCard}>
@@ -800,7 +870,7 @@ export default function VacinasScreen({ navigation }) {
                 </View>
 
                 <View style={styles.colunaDataModal}>
-                  <Text style={styles.labelModal}>Próxima Dose</Text>
+                  <Text style={styles.labelModal}>Próxima Dose *</Text>
                   <TextInput
                     style={styles.inputModal}
                     placeholder="DD/MM/AAAA"
@@ -813,24 +883,11 @@ export default function VacinasScreen({ navigation }) {
                 </View>
               </View>
 
-              <View style={styles.campoModal}>
-                <Text style={styles.labelModal}>Observações</Text>
-                <TextInput
-                  style={styles.inputModalMultiline}
-                  placeholder="Lote, clínica veterinária ou reação..."
-                  placeholderTextColor="#9CA3AF"
-                  multiline
-                  numberOfLines={3}
-                  textAlignVertical="top"
-                  value={observacoes}
-                  onChangeText={setObservacoes}
-                />
-              </View>
-
               <View style={styles.modalBotoesLinha}>
                 <TouchableOpacity
                   style={styles.botaoCancelarModal}
                   onPress={fecharModalVacina}
+                  disabled={salvando}
                 >
                   <Text style={styles.botaoCancelarModalTexto}>Cancelar</Text>
                 </TouchableOpacity>
@@ -838,6 +895,7 @@ export default function VacinasScreen({ navigation }) {
                 <TouchableOpacity
                   style={styles.botaoSalvarModal}
                   onPress={salvarNovaVacina}
+                  disabled={salvando}
                 >
                   <Text style={styles.botaoSalvarModalTexto}>Salvar Vacina</Text>
                 </TouchableOpacity>
@@ -883,32 +941,6 @@ export default function VacinasScreen({ navigation }) {
                 />
               </View>
 
-              <View style={styles.campoModal}>
-                <Text style={styles.labelModal}>Status *</Text>
-                <View style={styles.linhaStatusModal}>
-                  <TouchableOpacity
-                    style={obterEstiloStatusEdit('Em dia')}
-                    onPress={() => setEditStatus('Em dia')}
-                  >
-                    <Text style={obterEstiloTextoStatusEdit('Em dia')}>Em dia</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={obterEstiloStatusEdit('Pendente')}
-                    onPress={() => setEditStatus('Pendente')}
-                  >
-                    <Text style={obterEstiloTextoStatusEdit('Pendente')}>Pendente</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={obterEstiloStatusEdit('Atrasada')}
-                    onPress={() => setEditStatus('Atrasada')}
-                  >
-                    <Text style={obterEstiloTextoStatusEdit('Atrasada')}>Atrasada</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-
               <View style={styles.linhaDatasModal}>
                 <View style={styles.colunaDataModal}>
                   <Text style={styles.labelModal}>Data Aplicação *</Text>
@@ -924,7 +956,7 @@ export default function VacinasScreen({ navigation }) {
                 </View>
 
                 <View style={styles.colunaDataModal}>
-                  <Text style={styles.labelModal}>Próxima Dose</Text>
+                  <Text style={styles.labelModal}>Próxima Dose *</Text>
                   <TextInput
                     style={styles.inputModal}
                     placeholder="DD/MM/AAAA"
@@ -937,24 +969,11 @@ export default function VacinasScreen({ navigation }) {
                 </View>
               </View>
 
-              <View style={styles.campoModal}>
-                <Text style={styles.labelModal}>Observações</Text>
-                <TextInput
-                  style={styles.inputModalMultiline}
-                  placeholder="Lote, clínica veterinária ou reação..."
-                  placeholderTextColor="#9CA3AF"
-                  multiline
-                  numberOfLines={3}
-                  textAlignVertical="top"
-                  value={editObservacoes}
-                  onChangeText={setEditObservacoes}
-                />
-              </View>
-
               <View style={styles.modalBotoesLinha}>
                 <TouchableOpacity
                   style={styles.botaoCancelarModal}
                   onPress={fecharModalEditarVacina}
+                  disabled={salvando}
                 >
                   <Text style={styles.botaoCancelarModalTexto}>Cancelar</Text>
                 </TouchableOpacity>
@@ -962,6 +981,7 @@ export default function VacinasScreen({ navigation }) {
                 <TouchableOpacity
                   style={styles.botaoSalvarModal}
                   onPress={salvarEdicaoVacina}
+                  disabled={salvando}
                 >
                   <Text style={styles.botaoSalvarModalTexto}>Salvar Alterações</Text>
                 </TouchableOpacity>
@@ -1000,6 +1020,7 @@ export default function VacinasScreen({ navigation }) {
               <TouchableOpacity
                 style={styles.botaoCancelarModal}
                 onPress={cancelarExclusaoVacina}
+                disabled={salvando}
               >
                 <Text style={styles.botaoCancelarModalTexto}>Cancelar</Text>
               </TouchableOpacity>
@@ -1007,6 +1028,7 @@ export default function VacinasScreen({ navigation }) {
               <TouchableOpacity
                 style={styles.botaoConfirmarExclusao}
                 onPress={confirmarExclusaoVacina}
+                disabled={salvando}
               >
                 <Text style={styles.botaoSalvarModalTexto}>Sim, excluir</Text>
               </TouchableOpacity>
@@ -1096,6 +1118,20 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
+  },
+  bannerErro: {
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 14,
+  },
+  bannerErroTexto: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#991B1B',
+    textAlign: 'center',
   },
   gridKpis: {
     flexDirection: 'row',
@@ -1214,6 +1250,16 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '700',
   },
+  loadingBox: {
+    paddingVertical: 48,
+    alignItems: 'center',
+    gap: 12,
+  },
+  loadingTexto: {
+    fontSize: 13,
+    color: '#6B7280',
+    fontWeight: '600',
+  },
   listaVacinasContainer: {
     gap: 12,
   },
@@ -1318,12 +1364,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#EFECE6',
     marginHorizontal: 12,
   },
-  cardObservacao: {
-    fontSize: 12,
-    color: '#6B7280',
-    marginTop: 10,
-    lineHeight: 17,
-  },
   emptyStateCard: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
@@ -1369,6 +1409,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#EFECE6',
     maxHeight: '88%',
+  },
+  modalCardCentralizado: {
+    backgroundColor: '#F8F5F0',
+    borderRadius: 28,
+    padding: 24,
+    borderWidth: 1,
+    borderColor: '#EFECE6',
+    alignItems: 'center',
   },
   modalHeader: {
     flexDirection: 'row',
@@ -1501,16 +1549,19 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#1C1105',
   },
-  inputModalMultiline: {
-    backgroundColor: '#FAF8F5',
+  inputSomenteLeitura: {
+    backgroundColor: '#EFECE6',
     borderWidth: 1,
     borderColor: '#EFECE6',
     borderRadius: 14,
-    minHeight: 80,
+    height: 44,
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    justifyContent: 'center',
+  },
+  inputSomenteLeituraTexto: {
     fontSize: 13,
-    color: '#1C1105',
+    fontWeight: '700',
+    color: '#6B7280',
   },
   linhaDatasModal: {
     flexDirection: 'row',
@@ -1524,6 +1575,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
     marginTop: 8,
+    width: '100%',
   },
   botaoCancelarModal: {
     flex: 1,
@@ -1553,48 +1605,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#FFFFFF',
   },
-  inputSomenteLeitura: {
-    backgroundColor: '#EFECE6',
-    borderWidth: 1,
-    borderColor: '#EFECE6',
-    borderRadius: 14,
-    height: 44,
-    paddingHorizontal: 14,
-    justifyContent: 'center',
-  },
-  inputSomenteLeituraTexto: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#6B7280',
-  },
-  linhaStatusModal: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  opcaoStatusBotao: {
-    flex: 1,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: '#FAF8F5',
-    borderWidth: 1,
-    borderColor: '#EFECE6',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
-  },
-  opcaoStatusBotaoAtivo: {
-    backgroundColor: '#FEF3C7',
-    borderColor: '#D97706',
-  },
-  opcaoStatusTexto: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#6B7280',
-  },
-  opcaoStatusTextoAtivo: {
-    color: '#D97706',
-    fontWeight: '800',
-  },
   botaoExcluirRegistro: {
     marginTop: 12,
     height: 44,
@@ -1611,14 +1621,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: '#EF4444',
-  },
-  modalCardCentralizado: {
-    backgroundColor: '#F8F5F0',
-    borderRadius: 28,
-    padding: 24,
-    borderWidth: 1,
-    borderColor: '#EFECE6',
-    alignItems: 'center',
   },
   iconeAlertaCirculo: {
     width: 48,

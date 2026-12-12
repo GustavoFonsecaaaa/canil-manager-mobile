@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   SafeAreaView,
   ScrollView,
@@ -7,35 +7,43 @@ import {
   TextInput,
   TouchableOpacity,
   Modal,
+  Alert,
+  ActivityIndicator,
+  RefreshControl,
   StyleSheet,
   StatusBar,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import {
+  maternidadeApi,
+  cachorrosApi,
+  extrairMensagemErro,
+  converterDataBrParaIso,
+  converterDataIsoParaBr,
+} from '../../services/api';
 
 export default function MaternidadeScreen({ navigation }) {
   const [busca, setBusca] = useState('');
   const [filtroStatus, setFiltroStatus] = useState('todas');
   const [modalVisivel, setModalVisivel] = useState(false);
 
-  const matrizesDisponiveis = [
-    { id: '1', nome: 'Valentina', raca: 'Akita', inicial: 'V' },
-    { id: '2', nome: 'Linda', raca: 'Golden Retriever', inicial: 'L' },
-    { id: '3', nome: 'Mel', raca: 'Golden Retriever', inicial: 'M' },
-    { id: '4', nome: 'Bella', raca: 'Spitz Alemão', inicial: 'B' },
-  ];
+  const [carregando, setCarregando] = useState(true);
+  const [atualizando, setAtualizando] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const [erroTela, setErroTela] = useState('');
 
-  const padreadoresDisponiveis = [
-    { id: '1', nome: 'Noan', raca: 'Spitz Alemão', inicial: 'N' },
-    { id: '2', nome: 'Kira', raca: 'Lulu da Pomerânia', inicial: 'K' },
-    { id: '3', nome: 'Thor', raca: 'Pastor Alemão', inicial: 'T' },
-    { id: '4', nome: 'Max', raca: 'Golden Retriever', inicial: 'M' },
-  ];
+  const [matrizesDisponiveis, setMatrizesDisponiveis] = useState([]);
+  const [padreadoresDisponiveis, setPadreadoresDisponiveis] = useState([]);
+  const [listaNinhadas, setListaNinhadas] = useState([]);
 
-  const [maeSelecionada, setMaeSelecionada] = useState('');
+  const [maeSelecionadaId, setMaeSelecionadaId] = useState('');
+  const [maeSelecionadaNome, setMaeSelecionadaNome] = useState('');
+  const [maeSelecionadaRaca, setMaeSelecionadaRaca] = useState('');
   const [seletorMaeAberto, setSeletorMaeAberto] = useState(false);
   const [buscaMaeModal, setBuscaMaeModal] = useState('');
 
-  const [paiSelecionado, setPaiSelecionado] = useState('');
+  const [paiSelecionadoNome, setPaiSelecionadoNome] = useState('');
+  const [paiSelecionadoRaca, setPaiSelecionadoRaca] = useState('');
   const [seletorPaiAberto, setSeletorPaiAberto] = useState(false);
   const [buscaPaiModal, setBuscaPaiModal] = useState('');
 
@@ -50,6 +58,7 @@ export default function MaternidadeScreen({ navigation }) {
   const [modalEditarVisivel, setModalEditarVisivel] = useState(false);
   const [modalExcluirVisivel, setModalExcluirVisivel] = useState(false);
   const [editId, setEditId] = useState('');
+  const [editMaeId, setEditMaeId] = useState('');
   const [editMaeNome, setEditMaeNome] = useState('');
   const [editMaeRaca, setEditMaeRaca] = useState('');
   const [editPaiNome, setEditPaiNome] = useState('');
@@ -61,47 +70,145 @@ export default function MaternidadeScreen({ navigation }) {
   const [editStatus, setEditStatus] = useState('Amamentando');
   const [editObservacoes, setEditObservacoes] = useState('');
 
-  const [listaNinhadas, setListaNinhadas] = useState([
-    {
-      id: '1',
-      maeNome: 'Linda',
-      maeRaca: 'Golden Retriever',
-      paiNome: 'Max',
-      datasCruzamento: ['10/08/2026', '12/08/2026'],
-      dataParto: '12/10/2026',
-      machos: 3,
-      femeas: 2,
-      pesoMedio: '420g',
-      status: 'Amamentando',
-      observacoes: 'Parto natural tranquilo, todos os filhotes saudáveis e mamando bem.',
-    },
-    {
-      id: '2',
-      maeNome: 'Bella',
-      maeRaca: 'Spitz Alemão',
-      paiNome: 'Noan',
-      datasCruzamento: ['25/10/2026', '27/10/2026', '29/10/2026'],
-      dataParto: '27/12/2026',
-      machos: 0,
-      femeas: 0,
-      pesoMedio: 'A definir',
-      status: 'Gestação',
-      observacoes: 'Ultrassom confirmou gestação de aproximadamente 4 filhotes.',
-    },
-    {
-      id: '3',
-      maeNome: 'Valentina',
-      maeRaca: 'Akita',
-      paiNome: 'Thor',
-      datasCruzamento: ['10/03/2026'],
-      dataParto: '12/05/2026',
-      machos: 2,
-      femeas: 3,
-      pesoMedio: '480g',
-      status: 'Encerrada',
-      observacoes: 'Desmame concluído com sucesso e filhotes entregues vacinados.',
-    },
-  ]);
+  function parsearObservacoesJson(obsValor) {
+    if (!obsValor) {
+      return {};
+    }
+    if (typeof obsValor === 'object') {
+      return obsValor;
+    }
+    try {
+      return JSON.parse(String(obsValor));
+    } catch (e) {
+      return { obsTexto: String(obsValor) };
+    }
+  }
+
+  async function carregarDados(ehRefresh) {
+    if (ehRefresh === true) {
+      setAtualizando(true);
+    } else {
+      setCarregando(true);
+    }
+    setErroTela('');
+
+    try {
+      const [respCaes, respNinhadas] = await Promise.all([
+        cachorrosApi.listar(),
+        maternidadeApi.listarNinhadas(),
+      ]);
+
+      if (Array.isArray(respCaes.data)) {
+        const femeas = [];
+        const machos = [];
+        for (let i = 0; i < respCaes.data.length; i++) {
+          const c = respCaes.data[i];
+          let nomeC = 'Sem nome';
+          if (c.nome) {
+            nomeC = String(c.nome);
+          }
+          let racaC = 'Raça não informada';
+          if (c.raca) {
+            racaC = String(c.raca);
+          }
+          const registroCao = {
+            id: String(c.id),
+            nome: nomeC,
+            raca: racaC,
+            inicial: nomeC.charAt(0).toUpperCase(),
+          };
+
+          const sexoMin = String(c.sexo).toLowerCase();
+          if (sexoMin.startsWith('mac')) {
+            machos.push(registroCao);
+          } else {
+            femeas.push(registroCao);
+          }
+        }
+        setMatrizesDisponiveis(femeas);
+        setPadreadoresDisponiveis(machos);
+      }
+
+      if (Array.isArray(respNinhadas.data)) {
+        const mapeadas = [];
+        for (let i = 0; i < respNinhadas.data.length; i++) {
+          const n = respNinhadas.data[i];
+          const extra = parsearObservacoesJson(n.observacoes);
+
+          let paiNomeStr = 'Não informado';
+          if (extra.paiNome) {
+            paiNomeStr = String(extra.paiNome);
+          }
+
+          let machosQtd = 0;
+          if (extra.machos !== undefined) {
+            machosQtd = Number(extra.machos);
+          } else if (n.quantidade_filhotes) {
+            machosQtd = Number(n.quantidade_filhotes);
+          }
+
+          let femeasQtd = 0;
+          if (extra.femeas !== undefined) {
+            femeasQtd = Number(extra.femeas);
+          }
+
+          let pesoStr = 'Não informado';
+          if (extra.pesoMedio) {
+            pesoStr = String(extra.pesoMedio) + 'g';
+          }
+
+          let statusStr = 'Encerrada';
+          if (extra.status) {
+            statusStr = String(extra.status);
+          } else if (extra.amamentando === true) {
+            statusStr = 'Amamentando';
+          }
+
+          let datasCruz = [];
+          if (Array.isArray(extra.datasCruzamento)) {
+            datasCruz = extra.datasCruzamento;
+          }
+
+          let obsStr = '';
+          if (extra.obsTexto) {
+            obsStr = String(extra.obsTexto);
+          }
+
+          mapeadas.push({
+            id: String(n.id),
+            maeId: String(n.mae_id),
+            maeNome: String(n.mae_nome),
+            maeRaca: String(n.mae_raca),
+            paiNome: paiNomeStr,
+            datasCruzamento: datasCruz,
+            dataParto: converterDataIsoParaBr(n.data_nascimento),
+            machos: machosQtd,
+            femeas: femeasQtd,
+            pesoMedio: pesoStr,
+            status: statusStr,
+            observacoes: obsStr,
+          });
+        }
+        setListaNinhadas(mapeadas);
+      }
+    } catch (erro) {
+      const msg = extrairMensagemErro(erro, 'Não foi possível carregar as ninhadas.');
+      setErroTela(msg);
+    }
+
+    setCarregando(false);
+    setAtualizando(false);
+  }
+
+  useEffect(function () {
+    carregarDados(false);
+
+    const removerListener = navigation.addListener('focus', function () {
+      carregarDados(false);
+    });
+
+    return removerListener;
+  }, [navigation]);
 
   function irParaPerfil() {
     navigation.navigate('Perfil');
@@ -116,6 +223,9 @@ export default function MaternidadeScreen({ navigation }) {
   }
 
   function fecharModalNinhada() {
+    if (salvando === true) {
+      return;
+    }
     setSeletorMaeAberto(false);
     setSeletorPaiAberto(false);
     setBuscaMaeModal('');
@@ -141,14 +251,17 @@ export default function MaternidadeScreen({ navigation }) {
     }
   }
 
-  function selecionarMaeDropdown(nomeMae) {
-    setMaeSelecionada(nomeMae);
+  function selecionarMaeDropdown(cao) {
+    setMaeSelecionadaId(cao.id);
+    setMaeSelecionadaNome(cao.nome);
+    setMaeSelecionadaRaca(cao.raca);
     setBuscaMaeModal('');
     setSeletorMaeAberto(false);
   }
 
-  function selecionarPaiDropdown(nomePai) {
-    setPaiSelecionado(nomePai);
+  function selecionarPaiDropdown(cao) {
+    setPaiSelecionadoNome(cao.nome);
+    setPaiSelecionadoRaca(cao.raca);
     setBuscaPaiModal('');
     setSeletorPaiAberto(false);
   }
@@ -202,7 +315,7 @@ export default function MaternidadeScreen({ navigation }) {
     const validas = [];
     for (let i = 0; i < lista.length; i++) {
       const limpa = lista[i].trim();
-      if (limpa !== '') {
+      if (limpa.length === 10) {
         validas.push(limpa);
       }
     }
@@ -289,8 +402,143 @@ export default function MaternidadeScreen({ navigation }) {
     setEditDataParto(aplicarMascaraData(texto));
   }
 
+  async function registrarCruzamentosNoBackend(maeIdNum, paiNomeTexto, datasValidas, obsTexto) {
+    if (datasValidas.length === 0) {
+      return;
+    }
+    try {
+      const primeiraIso = converterDataBrParaIso(datasValidas[0]);
+      const ultimaIso = converterDataBrParaIso(datasValidas[datasValidas.length - 1]);
+      const respCio = await maternidadeApi.cadastrarCio({
+        cachorro_id: maeIdNum,
+        data_inicio: primeiraIso,
+        data_fim: ultimaIso,
+        cruzou: true,
+        observacoes: obsTexto,
+      });
+
+      let cioCriadoId = null;
+      if (respCio.data) {
+        if (respCio.data.cioId) {
+          cioCriadoId = respCio.data.cioId;
+        }
+      }
+
+      if (cioCriadoId !== null) {
+        for (let i = 0; i < datasValidas.length; i++) {
+          await maternidadeApi.cadastrarCruzamento({
+            cio_id: Number(cioCriadoId),
+            data_cruzamento: converterDataBrParaIso(datasValidas[i]),
+            macho_parceiro: paiNomeTexto,
+            observacoes: obsTexto,
+          });
+        }
+      }
+    } catch (e) {
+      return;
+    }
+  }
+
+  async function salvarNovaNinhada() {
+    if (salvando === true) {
+      return;
+    }
+    const datasValidas = limparArrayDatas(datasCruzamento);
+    let partoLimpo = dataParto.trim();
+
+    if (partoLimpo === '') {
+      if (datasValidas.length > 0) {
+        partoLimpo = calcularPrevisaoParto(datasValidas[0]);
+      }
+    }
+
+    if (maeSelecionadaId === '') {
+      Alert.alert('Atenção', 'Selecione a mãe (matriz).');
+      return;
+    } else if (paiSelecionadoNome === '') {
+      Alert.alert('Atenção', 'Selecione o pai (padreador).');
+      return;
+    } else if (partoLimpo.length !== 10) {
+      Alert.alert('Atenção', 'Informe a data de parto/previsão no formato DD/MM/AAAA.');
+      return;
+    } else {
+      setSalvando(true);
+      try {
+        let machosNum = parseInt(qtdMachos, 10);
+        if (isNaN(machosNum)) {
+          machosNum = 0;
+        }
+
+        let femeasNum = parseInt(qtdFemeas, 10);
+        if (isNaN(femeasNum)) {
+          femeasNum = 0;
+        }
+
+        let pesoNum = parseInt(pesoMedio, 10);
+        if (isNaN(pesoNum)) {
+          pesoNum = 0;
+        }
+
+        let amamentandoFlag = false;
+        if (statusNinhada === 'Amamentando') {
+          amamentandoFlag = true;
+        }
+
+        const obsObjeto = {
+          paiNome: paiSelecionadoNome,
+          tipoParto: 'Natural',
+          machos: machosNum,
+          femeas: femeasNum,
+          pesoMedio: pesoNum,
+          amamentando: amamentandoFlag,
+          status: statusNinhada,
+          datasCruzamento: datasValidas,
+          obsTexto: observacoes.trim(),
+        };
+
+        await maternidadeApi.cadastrarNinhada({
+          mae_id: Number(maeSelecionadaId),
+          data_nascimento: converterDataBrParaIso(partoLimpo),
+          quantidade_filhotes: machosNum + femeasNum,
+          observacoes: obsObjeto,
+        });
+
+        await registrarCruzamentosNoBackend(
+          Number(maeSelecionadaId),
+          paiSelecionadoNome,
+          datasValidas,
+          observacoes.trim()
+        );
+
+        setMaeSelecionadaId('');
+        setMaeSelecionadaNome('');
+        setMaeSelecionadaRaca('');
+        setPaiSelecionadoNome('');
+        setPaiSelecionadoRaca('');
+        setSeletorMaeAberto(false);
+        setSeletorPaiAberto(false);
+        setBuscaMaeModal('');
+        setBuscaPaiModal('');
+        setDatasCruzamento(['']);
+        setDataParto('');
+        setQtdMachos('0');
+        setQtdFemeas('0');
+        setPesoMedio('');
+        setStatusNinhada('Amamentando');
+        setObservacoes('');
+        setModalVisivel(false);
+        await carregarDados(false);
+      } catch (erro) {
+        const msg = extrairMensagemErro(erro, 'Não foi possível registrar a ninhada.');
+        Alert.alert('Erro', msg);
+      }
+      setSalvando(false);
+    }
+  }
+
   function abrirModalEditarNinhada(item) {
     setEditId(item.id);
+    setEditMaeId(item.maeId);
     setEditMaeNome(item.maeNome);
     setEditMaeRaca(item.maeRaca);
     setEditPaiNome(item.paiNome);
@@ -319,10 +567,16 @@ export default function MaternidadeScreen({ navigation }) {
   }
 
   function fecharModalEditarNinhada() {
+    if (salvando === true) {
+      return;
+    }
     setModalEditarVisivel(false);
   }
 
-  function salvarEdicaoNinhada() {
+  async function salvarEdicaoNinhada() {
+    if (salvando === true) {
+      return;
+    }
     const datasValidas = limparArrayDatas(editDatasCruzamento);
     let partoLimpo = editDataParto.trim();
 
@@ -332,48 +586,58 @@ export default function MaternidadeScreen({ navigation }) {
       }
     }
 
-    if (partoLimpo === '') {
+    if (partoLimpo.length !== 10) {
+      Alert.alert('Atenção', 'Informe a data de parto/previsão no formato DD/MM/AAAA.');
       return;
     } else {
-      let machosNum = parseInt(editQtdMachos, 10);
-      if (isNaN(machosNum)) {
-        machosNum = 0;
-      }
-
-      let femeasNum = parseInt(editQtdFemeas, 10);
-      if (isNaN(femeasNum)) {
-        femeasNum = 0;
-      }
-
-      let pesoFinal = 'Não informado';
-      if (editPesoMedio.trim() !== '') {
-        pesoFinal = editPesoMedio.trim() + 'g';
-      }
-
-      const listaAtualizada = [];
-      for (let i = 0; i < listaNinhadas.length; i++) {
-        const atual = listaNinhadas[i];
-        if (atual.id === editId) {
-          listaAtualizada.push({
-            id: atual.id,
-            maeNome: atual.maeNome,
-            maeRaca: atual.maeRaca,
-            paiNome: atual.paiNome,
-            datasCruzamento: datasValidas,
-            dataParto: partoLimpo,
-            machos: machosNum,
-            femeas: femeasNum,
-            pesoMedio: pesoFinal,
-            status: editStatus,
-            observacoes: editObservacoes.trim(),
-          });
-        } else {
-          listaAtualizada.push(atual);
+      setSalvando(true);
+      try {
+        let machosNum = parseInt(editQtdMachos, 10);
+        if (isNaN(machosNum)) {
+          machosNum = 0;
         }
-      }
 
-      setListaNinhadas(listaAtualizada);
-      setModalEditarVisivel(false);
+        let femeasNum = parseInt(editQtdFemeas, 10);
+        if (isNaN(femeasNum)) {
+          femeasNum = 0;
+        }
+
+        let pesoNum = parseInt(editPesoMedio, 10);
+        if (isNaN(pesoNum)) {
+          pesoNum = 0;
+        }
+
+        let amamentandoFlag = false;
+        if (editStatus === 'Amamentando') {
+          amamentandoFlag = true;
+        }
+
+        const obsObjeto = {
+          paiNome: editPaiNome,
+          tipoParto: 'Natural',
+          machos: machosNum,
+          femeas: femeasNum,
+          pesoMedio: pesoNum,
+          amamentando: amamentandoFlag,
+          status: editStatus,
+          datasCruzamento: datasValidas,
+          obsTexto: editObservacoes.trim(),
+        };
+
+        await maternidadeApi.atualizarNinhada(editId, {
+          mae_id: Number(editMaeId),
+          data_nascimento: converterDataBrParaIso(partoLimpo),
+          quantidade_filhotes: machosNum + femeasNum,
+          observacoes: obsObjeto,
+        });
+
+        setModalEditarVisivel(false);
+        await carregarDados(false);
+      } catch (erro) {
+        const msg = extrairMensagemErro(erro, 'Não foi possível atualizar a ninhada.');
+        Alert.alert('Erro', msg);
+      }
+      setSalvando(false);
     }
   }
 
@@ -386,114 +650,275 @@ export default function MaternidadeScreen({ navigation }) {
     setModalExcluirVisivel(false);
   }
 
-  function confirmarExclusaoNinhada() {
-    const listaRestante = [];
-    for (let i = 0; i < listaNinhadas.length; i++) {
-      if (listaNinhadas[i].id !== editId) {
-        listaRestante.push(listaNinhadas[i]);
-      }
+  async function confirmarExclusaoNinhada() {
+    if (salvando === true) {
+      return;
     }
-    setListaNinhadas(listaRestante);
-    setModalExcluirVisivel(false);
+    setSalvando(true);
+    try {
+      await maternidadeApi.excluirNinhada(editId);
+      setModalExcluirVisivel(false);
+      await carregarDados(false);
+    } catch (erro) {
+      const msg = extrairMensagemErro(erro, 'Não foi possível excluir a ninhada.');
+      Alert.alert('Erro', msg);
+    }
+    setSalvando(false);
   }
 
-  function obterEstiloStatusEditModal(opcao) {
-    if (editStatus === opcao) {
+  function calcularTotalFilhotes() {
+    let total = 0;
+    for (let i = 0; i < listaNinhadas.length; i++) {
+      total = total + listaNinhadas[i].machos + listaNinhadas[i].femeas;
+    }
+    return total;
+  }
+
+  function contarPorStatus(statusAlvo) {
+    let contador = 0;
+    for (let i = 0; i < listaNinhadas.length; i++) {
+      if (listaNinhadas[i].status === statusAlvo) {
+        contador = contador + 1;
+      }
+    }
+    return contador;
+  }
+
+  function obterEstiloBotaoFiltro(chave) {
+    if (filtroStatus === chave) {
+      return [styles.filtroBotao, styles.filtroBotaoAtivo];
+    } else {
+      return styles.filtroBotao;
+    }
+  }
+
+  function obterEstiloTextoFiltro(chave) {
+    if (filtroStatus === chave) {
+      return [styles.filtroTexto, styles.filtroTextoAtivo];
+    } else {
+      return styles.filtroTexto;
+    }
+  }
+
+  function obterEstiloStatusModal(valorAtual, opcao) {
+    if (valorAtual === opcao) {
       return [styles.opcaoStatusBotao, styles.opcaoStatusBotaoAtivo];
     } else {
       return styles.opcaoStatusBotao;
     }
   }
 
-  function obterEstiloTextoStatusEditModal(opcao) {
-    if (editStatus === opcao) {
+  function obterEstiloTextoStatusModal(valorAtual, opcao) {
+    if (valorAtual === opcao) {
       return [styles.opcaoStatusTexto, styles.opcaoStatusTextoAtivo];
     } else {
       return styles.opcaoStatusTexto;
     }
   }
 
-  function obterRacaDaLista(lista, nomeAlvo) {
-    for (let i = 0; i < lista.length; i++) {
-      if (lista[i].nome === nomeAlvo) {
-        return lista[i].raca;
-      }
+  function obterTextoSeletorMae() {
+    if (maeSelecionadaId === '') {
+      return 'Selecione a mãe (matriz)...';
+    } else {
+      return maeSelecionadaNome + ' • ' + maeSelecionadaRaca;
     }
-    return 'Raça não informada';
   }
 
-  function salvarNovaNinhada() {
-    const datasValidas = limparArrayDatas(datasCruzamento);
-    let partoLimpo = dataParto.trim();
+  function obterEstiloTextoSeletorMae() {
+    if (maeSelecionadaId === '') {
+      return styles.seletorPlaceholderTexto;
+    } else {
+      return styles.seletorValorTexto;
+    }
+  }
 
-    if (partoLimpo === '') {
-      if (datasValidas.length > 0) {
-        partoLimpo = calcularPrevisaoParto(datasValidas[0]);
+  function renderizarChevronMae() {
+    if (seletorMaeAberto === true) {
+      return <Feather name="chevron-up" size={18} color="#6B7280" />;
+    } else {
+      return <Feather name="chevron-down" size={18} color="#6B7280" />;
+    }
+  }
+
+  function obterTextoSeletorPai() {
+    if (paiSelecionadoNome === '') {
+      return 'Selecione o pai (padreador)...';
+    } else {
+      return paiSelecionadoNome + ' • ' + paiSelecionadoRaca;
+    }
+  }
+
+  function obterEstiloTextoSeletorPai() {
+    if (paiSelecionadoNome === '') {
+      return styles.seletorPlaceholderTexto;
+    } else {
+      return styles.seletorValorTexto;
+    }
+  }
+
+  function renderizarChevronPai() {
+    if (seletorPaiAberto === true) {
+      return <Feather name="chevron-up" size={18} color="#6B7280" />;
+    } else {
+      return <Feather name="chevron-down" size={18} color="#6B7280" />;
+    }
+  }
+
+  function filtrarListaDropdown(lista, termoBusca) {
+    const termo = termoBusca.trim().toLowerCase();
+    const filtrados = [];
+
+    for (let i = 0; i < lista.length; i++) {
+      const cao = lista[i];
+      if (termo === '') {
+        filtrados.push(cao);
+      } else {
+        const nomeMin = cao.nome.toLowerCase();
+        const racaMin = cao.raca.toLowerCase();
+        if (nomeMin.includes(termo)) {
+          filtrados.push(cao);
+        } else if (racaMin.includes(termo)) {
+          filtrados.push(cao);
+        }
       }
     }
 
-    if (maeSelecionada === '') {
-      return;
-    } else if (paiSelecionado === '') {
-      return;
-    } else if (partoLimpo === '') {
-      return;
+    return filtrados;
+  }
+
+  function obterEstiloItemDropdown(selecionado, nomeItem) {
+    if (selecionado === nomeItem) {
+      return [styles.dropdownItemCao, styles.dropdownItemCaoAtivo];
     } else {
-      let machosNum = parseInt(qtdMachos, 10);
-      if (isNaN(machosNum)) {
-        machosNum = 0;
+      return styles.dropdownItemCao;
+    }
+  }
+
+  function renderizarCheckDropdown(selecionado, nomeItem) {
+    if (selecionado === nomeItem) {
+      return <Feather name="check" size={16} color="#D97706" />;
+    } else {
+      return null;
+    }
+  }
+
+  function renderizarPainelSeletorMae() {
+    if (seletorMaeAberto === true) {
+      const filtrados = filtrarListaDropdown(matrizesDisponiveis, buscaMaeModal);
+      let conteudoLista = null;
+
+      if (filtrados.length === 0) {
+        conteudoLista = (
+          <View style={styles.dropdownVazio}>
+            <Text style={styles.dropdownVazioTexto}>Nenhuma matriz encontrada</Text>
+          </View>
+        );
+      } else {
+        conteudoLista = filtrados.map(function (cao) {
+          return (
+            <TouchableOpacity
+              key={cao.id}
+              style={obterEstiloItemDropdown(maeSelecionadaId, cao.id)}
+              onPress={() => selecionarMaeDropdown(cao)}
+              activeOpacity={0.75}
+            >
+              <View style={styles.dropdownAvatarBox}>
+                <Text style={styles.dropdownAvatarTexto}>{cao.inicial}</Text>
+              </View>
+              <View style={styles.dropdownInfoCao}>
+                <Text style={styles.dropdownNomeCao}>{cao.nome}</Text>
+                <Text style={styles.dropdownRacaCao}>{cao.raca}</Text>
+              </View>
+              {renderizarCheckDropdown(maeSelecionadaId, cao.id)}
+            </TouchableOpacity>
+          );
+        });
       }
 
-      let femeasNum = parseInt(qtdFemeas, 10);
-      if (isNaN(femeasNum)) {
-        femeasNum = 0;
+      return (
+        <View style={styles.dropdownPainel}>
+          <View style={styles.dropdownBuscaContainer}>
+            <Feather name="search" size={14} color="#9CA3AF" style={styles.dropdownBuscaIcone} />
+            <TextInput
+              style={styles.dropdownBuscaInput}
+              placeholder="Buscar matriz pelo nome..."
+              placeholderTextColor="#9CA3AF"
+              value={buscaMaeModal}
+              onChangeText={setBuscaMaeModal}
+            />
+          </View>
+          <ScrollView
+            style={styles.dropdownScrollLista}
+            nestedScrollEnabled={true}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={true}
+          >
+            {conteudoLista}
+          </ScrollView>
+        </View>
+      );
+    } else {
+      return null;
+    }
+  }
+
+  function renderizarPainelSeletorPai() {
+    if (seletorPaiAberto === true) {
+      const filtrados = filtrarListaDropdown(padreadoresDisponiveis, buscaPaiModal);
+      let conteudoLista = null;
+
+      if (filtrados.length === 0) {
+        conteudoLista = (
+          <View style={styles.dropdownVazio}>
+            <Text style={styles.dropdownVazioTexto}>Nenhum padreador encontrado</Text>
+          </View>
+        );
+      } else {
+        conteudoLista = filtrados.map(function (cao) {
+          return (
+            <TouchableOpacity
+              key={cao.id}
+              style={obterEstiloItemDropdown(paiSelecionadoNome, cao.nome)}
+              onPress={() => selecionarPaiDropdown(cao)}
+              activeOpacity={0.75}
+            >
+              <View style={styles.dropdownAvatarBox}>
+                <Text style={styles.dropdownAvatarTexto}>{cao.inicial}</Text>
+              </View>
+              <View style={styles.dropdownInfoCao}>
+                <Text style={styles.dropdownNomeCao}>{cao.nome}</Text>
+                <Text style={styles.dropdownRacaCao}>{cao.raca}</Text>
+              </View>
+              {renderizarCheckDropdown(paiSelecionadoNome, cao.nome)}
+            </TouchableOpacity>
+          );
+        });
       }
 
-      let pesoFinal = 'Não informado';
-      if (pesoMedio.trim() !== '') {
-        pesoFinal = pesoMedio.trim() + 'g';
-      }
-
-      let obsFinal = 'Ninhada registada no aplicativo.';
-      if (observacoes.trim() !== '') {
-        obsFinal = observacoes.trim();
-      }
-
-      const novoRegistro = {
-        id: String(listaNinhadas.length + 1),
-        maeNome: maeSelecionada,
-        maeRaca: obterRacaDaLista(matrizesDisponiveis, maeSelecionada),
-        paiNome: paiSelecionado,
-        datasCruzamento: datasValidas,
-        dataParto: partoLimpo,
-        machos: machosNum,
-        femeas: femeasNum,
-        pesoMedio: pesoFinal,
-        status: statusNinhada,
-        observacoes: obsFinal,
-      };
-
-      const novaLista = [];
-      novaLista.push(novoRegistro);
-      for (let i = 0; i < listaNinhadas.length; i++) {
-        novaLista.push(listaNinhadas[i]);
-      }
-
-      setListaNinhadas(novaLista);
-      setMaeSelecionada('');
-      setPaiSelecionado('');
-      setSeletorMaeAberto(false);
-      setSeletorPaiAberto(false);
-      setBuscaMaeModal('');
-      setBuscaPaiModal('');
-      setDatasCruzamento(['']);
-      setDataParto('');
-      setQtdMachos('0');
-      setQtdFemeas('0');
-      setPesoMedio('');
-      setStatusNinhada('Amamentando');
-      setObservacoes('');
-      setModalVisivel(false);
+      return (
+        <View style={styles.dropdownPainel}>
+          <View style={styles.dropdownBuscaContainer}>
+            <Feather name="search" size={14} color="#9CA3AF" style={styles.dropdownBuscaIcone} />
+            <TextInput
+              style={styles.dropdownBuscaInput}
+              placeholder="Buscar padreador pelo nome..."
+              placeholderTextColor="#9CA3AF"
+              value={buscaPaiModal}
+              onChangeText={setBuscaPaiModal}
+            />
+          </View>
+          <ScrollView
+            style={styles.dropdownScrollLista}
+            nestedScrollEnabled={true}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={true}
+          >
+            {conteudoLista}
+          </ScrollView>
+        </View>
+      );
+    } else {
+      return null;
     }
   }
 
@@ -615,262 +1040,6 @@ export default function MaternidadeScreen({ navigation }) {
     }
   }
 
-  function calcularTotalFilhotes() {
-    let total = 0;
-    for (let i = 0; i < listaNinhadas.length; i++) {
-      total = total + listaNinhadas[i].machos + listaNinhadas[i].femeas;
-    }
-    return total;
-  }
-
-  function contarPorStatus(statusAlvo) {
-    let contador = 0;
-    for (let i = 0; i < listaNinhadas.length; i++) {
-      if (listaNinhadas[i].status === statusAlvo) {
-        contador = contador + 1;
-      }
-    }
-    return contador;
-  }
-
-  function obterEstiloBotaoFiltro(chave) {
-    if (filtroStatus === chave) {
-      return [styles.filtroBotao, styles.filtroBotaoAtivo];
-    } else {
-      return styles.filtroBotao;
-    }
-  }
-
-  function obterEstiloTextoFiltro(chave) {
-    if (filtroStatus === chave) {
-      return [styles.filtroTexto, styles.filtroTextoAtivo];
-    } else {
-      return styles.filtroTexto;
-    }
-  }
-
-  function obterEstiloStatusModal(opcao) {
-    if (statusNinhada === opcao) {
-      return [styles.opcaoStatusBotao, styles.opcaoStatusBotaoAtivo];
-    } else {
-      return styles.opcaoStatusBotao;
-    }
-  }
-
-  function obterEstiloTextoStatusModal(opcao) {
-    if (statusNinhada === opcao) {
-      return [styles.opcaoStatusTexto, styles.opcaoStatusTextoAtivo];
-    } else {
-      return styles.opcaoStatusTexto;
-    }
-  }
-
-  function obterTextoSeletorMae() {
-    if (maeSelecionada === '') {
-      return 'Selecione a mãe (matriz)...';
-    } else {
-      return maeSelecionada + ' • ' + obterRacaDaLista(matrizesDisponiveis, maeSelecionada);
-    }
-  }
-
-  function obterEstiloTextoSeletorMae() {
-    if (maeSelecionada === '') {
-      return styles.seletorPlaceholderTexto;
-    } else {
-      return styles.seletorValorTexto;
-    }
-  }
-
-  function renderizarChevronMae() {
-    if (seletorMaeAberto === true) {
-      return <Feather name="chevron-up" size={18} color="#6B7280" />;
-    } else {
-      return <Feather name="chevron-down" size={18} color="#6B7280" />;
-    }
-  }
-
-  function obterTextoSeletorPai() {
-    if (paiSelecionado === '') {
-      return 'Selecione o pai (padreador)...';
-    } else {
-      return paiSelecionado + ' • ' + obterRacaDaLista(padreadoresDisponiveis, paiSelecionado);
-    }
-  }
-
-  function obterEstiloTextoSeletorPai() {
-    if (paiSelecionado === '') {
-      return styles.seletorPlaceholderTexto;
-    } else {
-      return styles.seletorValorTexto;
-    }
-  }
-
-  function renderizarChevronPai() {
-    if (seletorPaiAberto === true) {
-      return <Feather name="chevron-up" size={18} color="#6B7280" />;
-    } else {
-      return <Feather name="chevron-down" size={18} color="#6B7280" />;
-    }
-  }
-
-  function filtrarListaDropdown(lista, termoBusca) {
-    const termo = termoBusca.trim().toLowerCase();
-    const filtrados = [];
-
-    for (let i = 0; i < lista.length; i++) {
-      const cao = lista[i];
-      if (termo === '') {
-        filtrados.push(cao);
-      } else {
-        const nomeMin = cao.nome.toLowerCase();
-        const racaMin = cao.raca.toLowerCase();
-        if (nomeMin.includes(termo)) {
-          filtrados.push(cao);
-        } else if (racaMin.includes(termo)) {
-          filtrados.push(cao);
-        }
-      }
-    }
-
-    return filtrados;
-  }
-
-  function obterEstiloItemDropdown(selecionado, nomeItem) {
-    if (selecionado === nomeItem) {
-      return [styles.dropdownItemCao, styles.dropdownItemCaoAtivo];
-    } else {
-      return styles.dropdownItemCao;
-    }
-  }
-
-  function renderizarCheckDropdown(selecionado, nomeItem) {
-    if (selecionado === nomeItem) {
-      return <Feather name="check" size={16} color="#D97706" />;
-    } else {
-      return null;
-    }
-  }
-
-  function renderizarPainelSeletorMae() {
-    if (seletorMaeAberto === true) {
-      const filtrados = filtrarListaDropdown(matrizesDisponiveis, buscaMaeModal);
-      let conteudoLista = null;
-
-      if (filtrados.length === 0) {
-        conteudoLista = (
-          <View style={styles.dropdownVazio}>
-            <Text style={styles.dropdownVazioTexto}>Nenhuma matriz encontrada</Text>
-          </View>
-        );
-      } else {
-        conteudoLista = filtrados.map(function (cao) {
-          return (
-            <TouchableOpacity
-              key={cao.id}
-              style={obterEstiloItemDropdown(maeSelecionada, cao.nome)}
-              onPress={() => selecionarMaeDropdown(cao.nome)}
-              activeOpacity={0.75}
-            >
-              <View style={styles.dropdownAvatarBox}>
-                <Text style={styles.dropdownAvatarTexto}>{cao.inicial}</Text>
-              </View>
-              <View style={styles.dropdownInfoCao}>
-                <Text style={styles.dropdownNomeCao}>{cao.nome}</Text>
-                <Text style={styles.dropdownRacaCao}>{cao.raca}</Text>
-              </View>
-              {renderizarCheckDropdown(maeSelecionada, cao.nome)}
-            </TouchableOpacity>
-          );
-        });
-      }
-
-      return (
-        <View style={styles.dropdownPainel}>
-          <View style={styles.dropdownBuscaContainer}>
-            <Feather name="search" size={14} color="#9CA3AF" style={styles.dropdownBuscaIcone} />
-            <TextInput
-              style={styles.dropdownBuscaInput}
-              placeholder="Buscar matriz pelo nome..."
-              placeholderTextColor="#9CA3AF"
-              value={buscaMaeModal}
-              onChangeText={setBuscaMaeModal}
-            />
-          </View>
-          <ScrollView
-            style={styles.dropdownScrollLista}
-            nestedScrollEnabled={true}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={true}
-          >
-            {conteudoLista}
-          </ScrollView>
-        </View>
-      );
-    } else {
-      return null;
-    }
-  }
-
-  function renderizarPainelSeletorPai() {
-    if (seletorPaiAberto === true) {
-      const filtrados = filtrarListaDropdown(padreadoresDisponiveis, buscaPaiModal);
-      let conteudoLista = null;
-
-      if (filtrados.length === 0) {
-        conteudoLista = (
-          <View style={styles.dropdownVazio}>
-            <Text style={styles.dropdownVazioTexto}>Nenhum padreador encontrado</Text>
-          </View>
-        );
-      } else {
-        conteudoLista = filtrados.map(function (cao) {
-          return (
-            <TouchableOpacity
-              key={cao.id}
-              style={obterEstiloItemDropdown(paiSelecionado, cao.nome)}
-              onPress={() => selecionarPaiDropdown(cao.nome)}
-              activeOpacity={0.75}
-            >
-              <View style={styles.dropdownAvatarBox}>
-                <Text style={styles.dropdownAvatarTexto}>{cao.inicial}</Text>
-              </View>
-              <View style={styles.dropdownInfoCao}>
-                <Text style={styles.dropdownNomeCao}>{cao.nome}</Text>
-                <Text style={styles.dropdownRacaCao}>{cao.raca}</Text>
-              </View>
-              {renderizarCheckDropdown(paiSelecionado, cao.nome)}
-            </TouchableOpacity>
-          );
-        });
-      }
-
-      return (
-        <View style={styles.dropdownPainel}>
-          <View style={styles.dropdownBuscaContainer}>
-            <Feather name="search" size={14} color="#9CA3AF" style={styles.dropdownBuscaIcone} />
-            <TextInput
-              style={styles.dropdownBuscaInput}
-              placeholder="Buscar padreador pelo nome..."
-              placeholderTextColor="#9CA3AF"
-              value={buscaPaiModal}
-              onChangeText={setBuscaPaiModal}
-            />
-          </View>
-          <ScrollView
-            style={styles.dropdownScrollLista}
-            nestedScrollEnabled={true}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={true}
-          >
-            {conteudoLista}
-          </ScrollView>
-        </View>
-      );
-    } else {
-      return null;
-    }
-  }
-
   function renderizarTagStatus(status) {
     if (status === 'Amamentando') {
       return (
@@ -929,9 +1098,9 @@ export default function MaternidadeScreen({ navigation }) {
       if (termo === '') {
         passaBusca = true;
       } else {
-        const maeMin = item.maeNome.toLowerCase();
-        const paiMin = item.paiNome.toLowerCase();
-        const racaMin = item.maeRaca.toLowerCase();
+        const maeMin = String(item.maeNome).toLowerCase();
+        const paiMin = String(item.paiNome).toLowerCase();
+        const racaMin = String(item.maeRaca).toLowerCase();
         if (maeMin.includes(termo)) {
           passaBusca = true;
         } else if (paiMin.includes(termo)) {
@@ -951,83 +1120,104 @@ export default function MaternidadeScreen({ navigation }) {
     return resultado;
   }
 
-  function renderizarListagemNinhadas() {
-    const itensFiltrados = filtrarNinhadas();
-
-    if (itensFiltrados.length === 0) {
+  function renderizarBannerErro() {
+    if (erroTela !== '') {
       return (
-        <View style={styles.emptyStateCard}>
-          <View style={styles.emptyStateIconeBox}>
-            <Feather name="heart" size={22} color="#6B7280" />
-          </View>
-          <Text style={styles.emptyStateTitulo}>Nenhuma ninhada encontrada</Text>
-          <Text style={styles.emptyStateSubtitulo}>
-            Registe uma nova ninhada ou ajuste os filtros selecionados.
-          </Text>
+        <View style={styles.bannerErro}>
+          <Text style={styles.bannerErroTexto}>{erroTela}</Text>
         </View>
       );
     } else {
+      return null;
+    }
+  }
+
+  function renderizarListagemNinhadas() {
+    if (carregando === true) {
       return (
-        <View style={styles.listaNinhadasContainer}>
-          {itensFiltrados.map(function (item) {
-            const totalFilhotes = item.machos + item.femeas;
-            return (
-              <TouchableOpacity
-                key={item.id}
-                style={styles.cardNinhada}
-                onPress={() => abrirModalEditarNinhada(item)}
-                activeOpacity={0.8}
-              >
-                <View style={styles.cardNinhadaTopo}>
-                  <View style={styles.cardNinhadaTituloGrupo}>
-                    <Text style={styles.cardNinhadaPais}>
-                      {item.maeNome} × {item.paiNome}
-                    </Text>
-                    <Text style={styles.cardNinhadaRaca}>{item.maeRaca}</Text>
-                  </View>
-                  <View style={styles.cardNinhadaTopoDireita}>
-                    {renderizarTagStatus(item.status)}
-                    <Feather name="edit-2" size={14} color="#9CA3AF" />
-                  </View>
-                </View>
-
-                <View style={styles.cardDatasBlocoEmpilhado}>
-                  <View style={styles.blocoCruzamentoCard}>
-                    <View style={styles.dataLabelLinha}>
-                      <Feather name="heart" size={12} color="#D97706" />
-                      <Text style={styles.dataLabel}>Datas de Cruzamento</Text>
-                    </View>
-                    {renderizarChipsDatasCruzamento(item.datasCruzamento)}
-                  </View>
-
-                  <View style={styles.divisorHorizontalDatas} />
-
-                  <View style={styles.linhaPrevisaoPartoCard}>
-                    <View style={styles.dataLabelLinha}>
-                      <Feather name="calendar" size={12} color="#10B981" />
-                      <Text style={styles.dataLabel}>Parto / Previsão</Text>
-                    </View>
-                    <Text style={styles.dataValor}>{item.dataParto}</Text>
-                  </View>
-                </View>
-
-                <View style={styles.filhotesResumoLinha}>
-                  <View style={styles.filhotesBadgeTotal}>
-                    <Text style={styles.filhotesBadgeTotalTexto}>
-                      {totalFilhotes} filhotes
-                    </Text>
-                  </View>
-                  <Text style={styles.filhotesDetalheTexto}>
-                    {item.machos}M • {item.femeas}F • Peso médio: {item.pesoMedio}
-                  </Text>
-                </View>
-
-                {renderizarObservacaoCard(item.observacoes)}
-              </TouchableOpacity>
-            );
-          })}
+        <View style={styles.loadingBox}>
+          <ActivityIndicator size="large" color="#D97706" />
+          <Text style={styles.loadingTexto}>Carregando ninhadas...</Text>
         </View>
       );
+    } else {
+      const itensFiltrados = filtrarNinhadas();
+
+      if (itensFiltrados.length === 0) {
+        return (
+          <View style={styles.emptyStateCard}>
+            <View style={styles.emptyStateIconeBox}>
+              <Feather name="heart" size={22} color="#6B7280" />
+            </View>
+            <Text style={styles.emptyStateTitulo}>Nenhuma ninhada encontrada</Text>
+            <Text style={styles.emptyStateSubtitulo}>
+              Registe uma nova ninhada ou ajuste os filtros selecionados.
+            </Text>
+          </View>
+        );
+      } else {
+        return (
+          <View style={styles.listaNinhadasContainer}>
+            {itensFiltrados.map(function (item) {
+              const totalFilhotes = item.machos + item.femeas;
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  style={styles.cardNinhada}
+                  onPress={() => abrirModalEditarNinhada(item)}
+                  activeOpacity={0.8}
+                >
+                  <View style={styles.cardNinhadaTopo}>
+                    <View style={styles.cardNinhadaTituloGrupo}>
+                      <Text style={styles.cardNinhadaPais}>
+                        {item.maeNome} × {item.paiNome}
+                      </Text>
+                      <Text style={styles.cardNinhadaRaca}>{item.maeRaca}</Text>
+                    </View>
+                    <View style={styles.cardNinhadaTopoDireita}>
+                      {renderizarTagStatus(item.status)}
+                      <Feather name="edit-2" size={14} color="#9CA3AF" />
+                    </View>
+                  </View>
+
+                  <View style={styles.cardDatasBlocoEmpilhado}>
+                    <View style={styles.blocoCruzamentoCard}>
+                      <View style={styles.dataLabelLinha}>
+                        <Feather name="heart" size={12} color="#D97706" />
+                        <Text style={styles.dataLabel}>Datas de Cruzamento</Text>
+                      </View>
+                      {renderizarChipsDatasCruzamento(item.datasCruzamento)}
+                    </View>
+
+                    <View style={styles.divisorHorizontalDatas} />
+
+                    <View style={styles.linhaPrevisaoPartoCard}>
+                      <View style={styles.dataLabelLinha}>
+                        <Feather name="calendar" size={12} color="#10B981" />
+                        <Text style={styles.dataLabel}>Parto / Previsão</Text>
+                      </View>
+                      <Text style={styles.dataValor}>{item.dataParto}</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.filhotesResumoLinha}>
+                    <View style={styles.filhotesBadgeTotal}>
+                      <Text style={styles.filhotesBadgeTotalTexto}>
+                        {totalFilhotes} filhotes
+                      </Text>
+                    </View>
+                    <Text style={styles.filhotesDetalheTexto}>
+                      {item.machos}M • {item.femeas}F • Peso médio: {item.pesoMedio}
+                    </Text>
+                  </View>
+
+                  {renderizarObservacaoCard(item.observacoes)}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        );
+      }
     }
   }
 
@@ -1055,6 +1245,14 @@ export default function MaternidadeScreen({ navigation }) {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={atualizando}
+            onRefresh={() => carregarDados(true)}
+            colors={['#D97706']}
+            tintColor="#D97706"
+          />
+        }
       >
         <View style={styles.topoPaginaLinha}>
           <View style={styles.topoTextos}>
@@ -1073,6 +1271,8 @@ export default function MaternidadeScreen({ navigation }) {
             <Text style={styles.botaoRegistrarTexto}>Registrar Ninhada</Text>
           </TouchableOpacity>
         </View>
+
+        {renderizarBannerErro()}
 
         <View style={styles.gridKpis}>
           <View style={styles.kpiCard}>
@@ -1110,13 +1310,13 @@ export default function MaternidadeScreen({ navigation }) {
 
           <View style={styles.kpiCard}>
             <View style={styles.kpiCardTopo}>
-              <Text style={styles.kpiLabel}>GESTAÇÕES</Text>
+              <Text style={styles.kpiLabel}>MATRIZES</Text>
               <View style={styles.kpiIconeLaranja}>
                 <Feather name="calendar" size={16} color="#D97706" />
               </View>
             </View>
-            <Text style={styles.kpiValorLaranja}>{contarPorStatus('Gestação')}</Text>
-            <Text style={styles.kpiSub}>Em andamento</Text>
+            <Text style={styles.kpiValorLaranja}>{matrizesDisponiveis.length}</Text>
+            <Text style={styles.kpiSub}>Fêmeas no canil</Text>
           </View>
         </View>
 
@@ -1273,24 +1473,30 @@ export default function MaternidadeScreen({ navigation }) {
                 <Text style={styles.labelModal}>Status *</Text>
                 <View style={styles.linhaStatusModal}>
                   <TouchableOpacity
-                    style={obterEstiloStatusModal('Amamentando')}
+                    style={obterEstiloStatusModal(statusNinhada, 'Amamentando')}
                     onPress={() => setStatusNinhada('Amamentando')}
                   >
-                    <Text style={obterEstiloTextoStatusModal('Amamentando')}>Amamentando</Text>
+                    <Text style={obterEstiloTextoStatusModal(statusNinhada, 'Amamentando')}>
+                      Amamentando
+                    </Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    style={obterEstiloStatusModal('Gestação')}
+                    style={obterEstiloStatusModal(statusNinhada, 'Gestação')}
                     onPress={() => setStatusNinhada('Gestação')}
                   >
-                    <Text style={obterEstiloTextoStatusModal('Gestação')}>Gestação</Text>
+                    <Text style={obterEstiloTextoStatusModal(statusNinhada, 'Gestação')}>
+                      Gestação
+                    </Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    style={obterEstiloStatusModal('Encerrada')}
+                    style={obterEstiloStatusModal(statusNinhada, 'Encerrada')}
                     onPress={() => setStatusNinhada('Encerrada')}
                   >
-                    <Text style={obterEstiloTextoStatusModal('Encerrada')}>Encerrada</Text>
+                    <Text style={obterEstiloTextoStatusModal(statusNinhada, 'Encerrada')}>
+                      Encerrada
+                    </Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -1313,6 +1519,7 @@ export default function MaternidadeScreen({ navigation }) {
                 <TouchableOpacity
                   style={styles.botaoCancelarModal}
                   onPress={fecharModalNinhada}
+                  disabled={salvando}
                 >
                   <Text style={styles.botaoCancelarModalTexto}>Cancelar</Text>
                 </TouchableOpacity>
@@ -1320,6 +1527,7 @@ export default function MaternidadeScreen({ navigation }) {
                 <TouchableOpacity
                   style={styles.botaoSalvarModal}
                   onPress={salvarNovaNinhada}
+                  disabled={salvando}
                 >
                   <Text style={styles.botaoSalvarModalTexto}>Salvar Ninhada</Text>
                 </TouchableOpacity>
@@ -1358,24 +1566,30 @@ export default function MaternidadeScreen({ navigation }) {
                 <Text style={styles.labelModal}>Status *</Text>
                 <View style={styles.linhaStatusModal}>
                   <TouchableOpacity
-                    style={obterEstiloStatusEditModal('Gestação')}
+                    style={obterEstiloStatusModal(editStatus, 'Gestação')}
                     onPress={() => setEditStatus('Gestação')}
                   >
-                    <Text style={obterEstiloTextoStatusEditModal('Gestação')}>Gestação</Text>
+                    <Text style={obterEstiloTextoStatusModal(editStatus, 'Gestação')}>
+                      Gestação
+                    </Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    style={obterEstiloStatusEditModal('Amamentando')}
+                    style={obterEstiloStatusModal(editStatus, 'Amamentando')}
                     onPress={() => setEditStatus('Amamentando')}
                   >
-                    <Text style={obterEstiloTextoStatusEditModal('Amamentando')}>Amamentando</Text>
+                    <Text style={obterEstiloTextoStatusModal(editStatus, 'Amamentando')}>
+                      Amamentando
+                    </Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    style={obterEstiloStatusEditModal('Encerrada')}
+                    style={obterEstiloStatusModal(editStatus, 'Encerrada')}
                     onPress={() => setEditStatus('Encerrada')}
                   >
-                    <Text style={obterEstiloTextoStatusEditModal('Encerrada')}>Encerrada</Text>
+                    <Text style={obterEstiloTextoStatusModal(editStatus, 'Encerrada')}>
+                      Encerrada
+                    </Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -1453,6 +1667,7 @@ export default function MaternidadeScreen({ navigation }) {
                 <TouchableOpacity
                   style={styles.botaoCancelarModal}
                   onPress={fecharModalEditarNinhada}
+                  disabled={salvando}
                 >
                   <Text style={styles.botaoCancelarModalTexto}>Cancelar</Text>
                 </TouchableOpacity>
@@ -1460,6 +1675,7 @@ export default function MaternidadeScreen({ navigation }) {
                 <TouchableOpacity
                   style={styles.botaoSalvarModal}
                   onPress={salvarEdicaoNinhada}
+                  disabled={salvando}
                 >
                   <Text style={styles.botaoSalvarModalTexto}>Salvar Alterações</Text>
                 </TouchableOpacity>
@@ -1498,6 +1714,7 @@ export default function MaternidadeScreen({ navigation }) {
               <TouchableOpacity
                 style={styles.botaoCancelarModal}
                 onPress={cancelarExclusaoNinhada}
+                disabled={salvando}
               >
                 <Text style={styles.botaoCancelarModalTexto}>Cancelar</Text>
               </TouchableOpacity>
@@ -1505,6 +1722,7 @@ export default function MaternidadeScreen({ navigation }) {
               <TouchableOpacity
                 style={styles.botaoConfirmarExclusao}
                 onPress={confirmarExclusaoNinhada}
+                disabled={salvando}
               >
                 <Text style={styles.botaoSalvarModalTexto}>Sim, excluir</Text>
               </TouchableOpacity>
@@ -1594,6 +1812,20 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
+  },
+  bannerErro: {
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 14,
+  },
+  bannerErroTexto: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#991B1B',
+    textAlign: 'center',
   },
   gridKpis: {
     flexDirection: 'row',
@@ -1712,6 +1944,16 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '700',
   },
+  loadingBox: {
+    paddingVertical: 48,
+    alignItems: 'center',
+    gap: 12,
+  },
+  loadingTexto: {
+    fontSize: 13,
+    color: '#6B7280',
+    fontWeight: '600',
+  },
   listaNinhadasContainer: {
     gap: 12,
   },
@@ -1781,9 +2023,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#10B981',
   },
-  cardDatasContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  cardDatasBlocoEmpilhado: {
     backgroundColor: '#FAF8F5',
     borderWidth: 1,
     borderColor: '#EFECE6',
@@ -1792,8 +2032,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     marginBottom: 10,
   },
-  dataColuna: {
-    flex: 1,
+  blocoCruzamentoCard: {
+    marginBottom: 8,
+  },
+  divisorHorizontalDatas: {
+    height: 1,
+    backgroundColor: '#EFECE6',
+    marginBottom: 8,
+  },
+  linhaPrevisaoPartoCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   dataLabelLinha: {
     flexDirection: 'row',
@@ -1811,11 +2061,27 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#1C1105',
   },
-  dataDivisor: {
-    width: 1,
-    height: 28,
-    backgroundColor: '#EFECE6',
-    marginHorizontal: 12,
+  chipsDatasContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 4,
+  },
+  chipDataCruzamento: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  chipDataCruzamentoTexto: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#92400E',
   },
   filhotesResumoLinha: {
     flexDirection: 'row',
@@ -1890,6 +2156,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#EFECE6',
     maxHeight: '88%',
+  },
+  modalCardCentralizado: {
+    backgroundColor: '#F8F5F0',
+    borderRadius: 28,
+    padding: 24,
+    borderWidth: 1,
+    borderColor: '#EFECE6',
+    alignItems: 'center',
   },
   modalHeader: {
     flexDirection: 'row',
@@ -2012,13 +2286,50 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#6B7280',
   },
-  linhaDatasModal: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 14,
+  listaDatasDinamicas: {
+    gap: 8,
   },
-  colunaDataModal: {
+  linhaInputDataDinamica: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  inputDataDinamica: {
     flex: 1,
+    backgroundColor: '#FAF8F5',
+    borderWidth: 1,
+    borderColor: '#EFECE6',
+    borderRadius: 14,
+    height: 44,
+    paddingHorizontal: 14,
+    fontSize: 13,
+    color: '#1C1105',
+  },
+  botaoRemoverDataLinha: {
+    width: 40,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  botaoAdicionarData: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#D97706',
+  },
+  botaoAdicionarDataTexto: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#D97706',
   },
   inputModal: {
     backgroundColor: '#FAF8F5',
@@ -2029,6 +2340,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     fontSize: 13,
     color: '#1C1105',
+  },
+  inputSomenteLeitura: {
+    backgroundColor: '#EFECE6',
+    borderWidth: 1,
+    borderColor: '#EFECE6',
+    borderRadius: 14,
+    height: 44,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+  },
+  inputSomenteLeituraTexto: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#6B7280',
   },
   caixaFilhotesModal: {
     flexDirection: 'row',
@@ -2104,6 +2429,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
     marginTop: 8,
+    width: '100%',
   },
   botaoCancelarModal: {
     flex: 1,
@@ -2133,20 +2459,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#FFFFFF',
   },
-  inputSomenteLeitura: {
-    backgroundColor: '#EFECE6',
-    borderWidth: 1,
-    borderColor: '#EFECE6',
-    borderRadius: 14,
-    height: 44,
-    paddingHorizontal: 14,
-    justifyContent: 'center',
-  },
-  inputSomenteLeituraTexto: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#6B7280',
-  },
   botaoExcluirRegistro: {
     marginTop: 12,
     height: 44,
@@ -2163,14 +2475,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: '#EF4444',
-  },
-  modalCardCentralizado: {
-    backgroundColor: '#F8F5F0',
-    borderRadius: 28,
-    padding: 24,
-    borderWidth: 1,
-    borderColor: '#EFECE6',
-    alignItems: 'center',
   },
   iconeAlertaCirculo: {
     width: 48,
@@ -2196,94 +2500,5 @@ const styles = StyleSheet.create({
     backgroundColor: '#EF4444',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  cardDatasBlocoEmpilhado: {
-    backgroundColor: '#FAF8F5',
-    borderWidth: 1,
-    borderColor: '#EFECE6',
-    borderRadius: 14,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    marginBottom: 10,
-  },
-  blocoCruzamentoCard: {
-    marginBottom: 8,
-  },
-  divisorHorizontalDatas: {
-    height: 1,
-    backgroundColor: '#EFECE6',
-    marginBottom: 8,
-  },
-  linhaPrevisaoPartoCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  chipsDatasContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 4,
-  },
-  chipDataCruzamento: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#FEF3C7',
-    borderWidth: 1,
-    borderColor: '#FDE68A',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  chipDataCruzamentoTexto: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#92400E',
-  },
-  listaDatasDinamicas: {
-    gap: 8,
-  },
-  linhaInputDataDinamica: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  inputDataDinamica: {
-    flex: 1,
-    backgroundColor: '#FAF8F5',
-    borderWidth: 1,
-    borderColor: '#EFECE6',
-    borderRadius: 14,
-    height: 44,
-    paddingHorizontal: 14,
-    fontSize: 13,
-    color: '#1C1105',
-  },
-  botaoRemoverDataLinha: {
-    width: 40,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: '#FEE2E2',
-    borderWidth: 1,
-    borderColor: '#FCA5A5',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  botaoAdicionarData: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: '#FEF3C7',
-    borderWidth: 1,
-    borderColor: '#D97706',
-  },
-  botaoAdicionarDataTexto: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#D97706',
   },
 });

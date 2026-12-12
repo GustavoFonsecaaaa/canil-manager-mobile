@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   SafeAreaView,
   ScrollView,
@@ -7,10 +7,19 @@ import {
   TextInput,
   TouchableOpacity,
   Modal,
+  Alert,
+  ActivityIndicator,
+  RefreshControl,
   StyleSheet,
   StatusBar,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import {
+  racoesApi,
+  extrairMensagemErro,
+  converterDataBrParaIso,
+  converterDataIsoParaBr,
+} from '../../services/api';
 
 export default function RacoesScreen({ navigation }) {
   const [busca, setBusca] = useState('');
@@ -19,65 +28,109 @@ export default function RacoesScreen({ navigation }) {
   const [modalEditarVisivel, setModalEditarVisivel] = useState(false);
   const [modalExcluirVisivel, setModalExcluirVisivel] = useState(false);
 
+  const [carregando, setCarregando] = useState(true);
+  const [atualizando, setAtualizando] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const [erroTela, setErroTela] = useState('');
+
+  const [listaRacoes, setListaRacoes] = useState([]);
+  const [sacoAbertoAtual, setSacoAbertoAtual] = useState(null);
+
   const [novaMarca, setNovaMarca] = useState('');
   const [novaCategoria, setNovaCategoria] = useState('Adulto');
-  const [novaQuantidadeKg, setNovaQuantidadeKg] = useState('');
   const [novoPesoSacoKg, setNovoPesoSacoKg] = useState('15');
-  const [novoConsumoDiario, setNovoConsumoDiario] = useState('');
-  const [novaDataValidade, setNovaDataValidade] = useState('');
-  const [novasObservacoes, setNovasObservacoes] = useState('');
+  const [novasUnidades, setNovasUnidades] = useState('1');
+  const [novaDataCompra, setNovaDataCompra] = useState('');
 
   const [editId, setEditId] = useState('');
   const [editMarca, setEditMarca] = useState('');
   const [editCategoria, setEditCategoria] = useState('Adulto');
-  const [editQuantidadeKg, setEditQuantidadeKg] = useState('0');
   const [editPesoSacoKg, setEditPesoSacoKg] = useState('15');
-  const [editConsumoDiario, setEditConsumoDiario] = useState('0');
-  const [editDataValidade, setEditDataValidade] = useState('');
-  const [editObservacoes, setEditObservacoes] = useState('');
+  const [editUnidades, setEditUnidades] = useState('0');
+  const [editDataCompra, setEditDataCompra] = useState('');
 
-  const [listaRacoes, setListaRacoes] = useState([
-    {
-      id: '1',
-      marca: 'Premier Fórmula Porte Grande',
-      categoria: 'Adulto',
-      quantidadeKg: 45,
-      pesoSacoKg: 15,
-      consumoDiarioKg: 2.5,
-      dataValidade: '15/08/2027',
-      observacoes: 'Ração principal dos cães adultos de grande porte.',
-    },
-    {
-      id: '2',
-      marca: 'Royal Canin Mini Puppy',
-      categoria: 'Filhote',
-      quantidadeKg: 8,
-      pesoSacoKg: 10,
-      consumoDiarioKg: 0.8,
-      dataValidade: '20/03/2027',
-      observacoes: 'Repor antes do final da semana para a ninhada.',
-    },
-    {
-      id: '3',
-      marca: 'Golden Special Sênior',
-      categoria: 'Sênior',
-      quantidadeKg: 0,
-      pesoSacoKg: 15,
-      consumoDiarioKg: 0.6,
-      dataValidade: '10/01/2027',
-      observacoes: 'Último saco finalizado, providenciar reposição.',
-    },
-    {
-      id: '4',
-      marca: 'Farmina N&D Prime',
-      categoria: 'Adulto',
-      quantidadeKg: 30,
-      pesoSacoKg: 10,
-      consumoDiarioKg: 1.2,
-      dataValidade: '30/11/2027',
-      observacoes: 'Utilizada para matrizes em período reprodutivo.',
-    },
-  ]);
+  function obterDataHojeIso() {
+    const hoje = new Date();
+    const ano = String(hoje.getFullYear());
+    const mes = String(hoje.getMonth() + 1).padStart(2, '0');
+    const dia = String(hoje.getDate()).padStart(2, '0');
+    return ano + '-' + mes + '-' + dia;
+  }
+
+  async function carregarDados(ehRefresh) {
+    if (ehRefresh === true) {
+      setAtualizando(true);
+    } else {
+      setCarregando(true);
+    }
+    setErroTela('');
+
+    try {
+      const [respRacoes, respConsumo] = await Promise.all([
+        racoesApi.listar(),
+        racoesApi.listarConsumo(),
+      ]);
+
+      if (Array.isArray(respRacoes.data)) {
+        const mapeadas = [];
+        for (let i = 0; i < respRacoes.data.length; i++) {
+          const r = respRacoes.data[i];
+          const pesoNum = Number(r.peso_saco_kg);
+          const unidNum = Number(r.unidades);
+          let dataBr = 'Não informada';
+          if (r.data_compra) {
+            dataBr = converterDataIsoParaBr(r.data_compra);
+          }
+
+          mapeadas.push({
+            id: String(r.id),
+            marca: String(r.marca),
+            categoria: String(r.tipo),
+            pesoSacoKg: pesoNum,
+            unidades: unidNum,
+            quantidadeKg: Math.round(pesoNum * unidNum * 10) / 10,
+            dataCompra: dataBr,
+          });
+        }
+        setListaRacoes(mapeadas);
+      }
+
+      if (Array.isArray(respConsumo.data)) {
+        let abertoEncontrado = null;
+        for (let i = 0; i < respConsumo.data.length; i++) {
+          const c = respConsumo.data[i];
+          if (!c.data_fim) {
+            if (abertoEncontrado === null) {
+              abertoEncontrado = {
+                id: String(c.id),
+                marca: String(c.marca),
+                tipo: String(c.tipo),
+                pesoKg: Number(c.peso_kg),
+                dataAbertura: converterDataIsoParaBr(c.data_abertura),
+              };
+            }
+          }
+        }
+        setSacoAbertoAtual(abertoEncontrado);
+      }
+    } catch (erro) {
+      const msg = extrairMensagemErro(erro, 'Não foi possível carregar o estoque de rações.');
+      setErroTela(msg);
+    }
+
+    setCarregando(false);
+    setAtualizando(false);
+  }
+
+  useEffect(function () {
+    carregarDados(false);
+
+    const removerListener = navigation.addListener('focus', function () {
+      carregarDados(false);
+    });
+
+    return removerListener;
+  }, [navigation]);
 
   function irParaPerfil() {
     navigation.navigate('Perfil');
@@ -103,14 +156,6 @@ export default function RacoesScreen({ navigation }) {
     return formatado;
   }
 
-  function alterarNovaDataValidade(texto) {
-    setNovaDataValidade(aplicarMascaraData(texto));
-  }
-
-  function alterarEditDataValidade(texto) {
-    setEditDataValidade(aplicarMascaraData(texto));
-  }
-
   function converterNumeroDecimal(valorTexto) {
     const normalizado = String(valorTexto).replace(',', '.').trim();
     const convertido = parseFloat(normalizado);
@@ -124,9 +169,9 @@ export default function RacoesScreen({ navigation }) {
   }
 
   function obterStatusRacao(item) {
-    if (item.quantidadeKg <= 0) {
+    if (item.unidades <= 0) {
       return 'Esgotada';
-    } else if (item.quantidadeKg <= item.pesoSacoKg) {
+    } else if (item.unidades <= 3) {
       return 'Estoque Baixo';
     } else {
       return 'Em Estoque';
@@ -134,11 +179,7 @@ export default function RacoesScreen({ navigation }) {
   }
 
   function calcularPercentualEstoque(item) {
-    let referenciaMax = item.pesoSacoKg * 3;
-    if (referenciaMax <= 0) {
-      referenciaMax = 30;
-    }
-    let percentual = Math.round((item.quantidadeKg / referenciaMax) * 100);
+    let percentual = Math.round((item.unidades / 10) * 100);
     if (percentual > 100) {
       percentual = 100;
     } else if (percentual < 0) {
@@ -158,10 +199,7 @@ export default function RacoesScreen({ navigation }) {
   function calcularTotalSacos() {
     let totalSacos = 0;
     for (let i = 0; i < listaRacoes.length; i++) {
-      const item = listaRacoes[i];
-      if (item.pesoSacoKg > 0) {
-        totalSacos = totalSacos + Math.ceil(item.quantidadeKg / item.pesoSacoKg);
-      }
+      totalSacos = totalSacos + listaRacoes[i].unidades;
     }
     return totalSacos;
   }
@@ -179,70 +217,62 @@ export default function RacoesScreen({ navigation }) {
     return total;
   }
 
-  function calcularConsumoDiarioTotal() {
-    let total = 0;
-    for (let i = 0; i < listaRacoes.length; i++) {
-      total = total + listaRacoes[i].consumoDiarioKg;
-    }
-    return Math.round(total * 10) / 10;
-  }
-
   function abrirModalNovaRacao() {
     setModalNovoVisivel(true);
   }
 
   function fecharModalNovaRacao() {
+    if (salvando === true) {
+      return;
+    }
     setModalNovoVisivel(false);
   }
 
-  function salvarNovaRacao() {
+  async function salvarNovaRacao() {
+    if (salvando === true) {
+      return;
+    }
     const marcaLimpa = novaMarca.trim();
     if (marcaLimpa === '') {
+      Alert.alert('Atenção', 'Informe o nome ou marca da ração.');
       return;
     } else {
-      const qtdNum = converterNumeroDecimal(novaQuantidadeKg);
-      let pesoSacoNum = converterNumeroDecimal(novoPesoSacoKg);
-      if (pesoSacoNum <= 0) {
-        pesoSacoNum = 15;
+      setSalvando(true);
+      try {
+        let pesoNum = converterNumeroDecimal(novoPesoSacoKg);
+        if (pesoNum <= 0) {
+          pesoNum = 15;
+        }
+        let unidNum = parseInt(novasUnidades, 10);
+        if (isNaN(unidNum)) {
+          unidNum = 0;
+        }
+
+        let dataIso = null;
+        if (novaDataCompra.trim().length === 10) {
+          dataIso = converterDataBrParaIso(novaDataCompra.trim());
+        }
+
+        await racoesApi.cadastrar({
+          marca: marcaLimpa,
+          tipo: novaCategoria,
+          peso_saco_kg: pesoNum,
+          unidades: unidNum,
+          data_compra: dataIso,
+        });
+
+        setNovaMarca('');
+        setNovaCategoria('Adulto');
+        setNovoPesoSacoKg('15');
+        setNovasUnidades('1');
+        setNovaDataCompra('');
+        setModalNovoVisivel(false);
+        await carregarDados(false);
+      } catch (erro) {
+        const msg = extrairMensagemErro(erro, 'Não foi possível cadastrar a ração.');
+        Alert.alert('Erro', msg);
       }
-      const consumoNum = converterNumeroDecimal(novoConsumoDiario);
-
-      let validadeFinal = 'Não informada';
-      if (novaDataValidade.trim() !== '') {
-        validadeFinal = novaDataValidade.trim();
-      }
-
-      let obsFinal = 'Ração cadastrada no estoque do canil.';
-      if (novasObservacoes.trim() !== '') {
-        obsFinal = novasObservacoes.trim();
-      }
-
-      const novoItem = {
-        id: String(listaRacoes.length + 1),
-        marca: marcaLimpa,
-        categoria: novaCategoria,
-        quantidadeKg: qtdNum,
-        pesoSacoKg: pesoSacoNum,
-        consumoDiarioKg: consumoNum,
-        dataValidade: validadeFinal,
-        observacoes: obsFinal,
-      };
-
-      const novaLista = [];
-      novaLista.push(novoItem);
-      for (let i = 0; i < listaRacoes.length; i++) {
-        novaLista.push(listaRacoes[i]);
-      }
-
-      setListaRacoes(novaLista);
-      setNovaMarca('');
-      setNovaCategoria('Adulto');
-      setNovaQuantidadeKg('');
-      setNovoPesoSacoKg('15');
-      setNovoConsumoDiario('');
-      setNovaDataValidade('');
-      setNovasObservacoes('');
-      setModalNovoVisivel(false);
+      setSalvando(false);
     }
   }
 
@@ -250,77 +280,143 @@ export default function RacoesScreen({ navigation }) {
     setEditId(item.id);
     setEditMarca(item.marca);
     setEditCategoria(item.categoria);
-    setEditQuantidadeKg(String(item.quantidadeKg));
     setEditPesoSacoKg(String(item.pesoSacoKg));
-    setEditConsumoDiario(String(item.consumoDiarioKg));
-    if (item.dataValidade === 'Não informada') {
-      setEditDataValidade('');
+    setEditUnidades(String(item.unidades));
+    if (item.dataCompra === 'Não informada') {
+      setEditDataCompra('');
     } else {
-      setEditDataValidade(item.dataValidade);
+      setEditDataCompra(item.dataCompra);
     }
-    setEditObservacoes(item.observacoes);
     setModalEditarVisivel(true);
   }
 
   function fecharModalEditarRacao() {
+    if (salvando === true) {
+      return;
+    }
     setModalEditarVisivel(false);
   }
 
-  function ajustarQuantidadeEdit(deltaKg) {
-    const atual = converterNumeroDecimal(editQuantidadeKg);
-    let novoValor = Math.round((atual + deltaKg) * 10) / 10;
+  function ajustarUnidadesEdit(delta) {
+    let atual = parseInt(editUnidades, 10);
+    if (isNaN(atual)) {
+      atual = 0;
+    }
+    let novoValor = atual + delta;
     if (novoValor < 0) {
       novoValor = 0;
     }
-    setEditQuantidadeKg(String(novoValor));
+    setEditUnidades(String(novoValor));
   }
 
-  function reporUmSacoEdit() {
-    let saco = converterNumeroDecimal(editPesoSacoKg);
-    if (saco <= 0) {
-      saco = 15;
+  async function abrirSacoParaConsumo() {
+    if (salvando === true) {
+      return;
     }
-    ajustarQuantidadeEdit(saco);
+    let atual = parseInt(editUnidades, 10);
+    if (isNaN(atual)) {
+      atual = 0;
+    }
+    if (atual <= 0) {
+      Alert.alert('Estoque vazio', 'Não há sacos disponíveis desta ração para abrir.');
+      return;
+    }
+
+    setSalvando(true);
+    try {
+      const novasUnid = atual - 1;
+      let pesoNum = converterNumeroDecimal(editPesoSacoKg);
+      if (pesoNum <= 0) {
+        pesoNum = 15;
+      }
+
+      let dataIso = null;
+      if (editDataCompra.trim().length === 10) {
+        dataIso = converterDataBrParaIso(editDataCompra.trim());
+      }
+
+      await racoesApi.abrirSaco({
+        marca: editMarca.trim(),
+        tipo: editCategoria,
+        peso_kg: pesoNum,
+        data_abertura: obterDataHojeIso(),
+      });
+
+      await racoesApi.atualizar(editId, {
+        marca: editMarca.trim(),
+        tipo: editCategoria,
+        peso_saco_kg: pesoNum,
+        unidades: novasUnid,
+        data_compra: dataIso,
+      });
+
+      setModalEditarVisivel(false);
+      await carregarDados(false);
+    } catch (erro) {
+      const msg = extrairMensagemErro(erro, 'Não foi possível registrar a abertura do saco.');
+      Alert.alert('Erro', msg);
+    }
+    setSalvando(false);
   }
 
-  function salvarEdicaoRacao() {
+  async function finalizarSacoAberto() {
+    if (sacoAbertoAtual === null) {
+      return;
+    }
+    if (salvando === true) {
+      return;
+    }
+    setSalvando(true);
+    try {
+      await racoesApi.fecharSaco(sacoAbertoAtual.id, obterDataHojeIso());
+      await carregarDados(false);
+    } catch (erro) {
+      const msg = extrairMensagemErro(erro, 'Não foi possível finalizar o saco aberto.');
+      Alert.alert('Erro', msg);
+    }
+    setSalvando(false);
+  }
+
+  async function salvarEdicaoRacao() {
+    if (salvando === true) {
+      return;
+    }
     const marcaLimpa = editMarca.trim();
     if (marcaLimpa === '') {
+      Alert.alert('Atenção', 'Informe a marca da ração.');
       return;
     } else {
-      const qtdNum = converterNumeroDecimal(editQuantidadeKg);
-      let pesoSacoNum = converterNumeroDecimal(editPesoSacoKg);
-      if (pesoSacoNum <= 0) {
-        pesoSacoNum = 15;
-      }
-      const consumoNum = converterNumeroDecimal(editConsumoDiario);
-
-      let validadeFinal = 'Não informada';
-      if (editDataValidade.trim() !== '') {
-        validadeFinal = editDataValidade.trim();
-      }
-
-      const listaAtualizada = [];
-      for (let i = 0; i < listaRacoes.length; i++) {
-        const atual = listaRacoes[i];
-        if (atual.id === editId) {
-          listaAtualizada.push({
-            id: atual.id,
-            marca: marcaLimpa,
-            categoria: editCategoria,
-            quantidadeKg: qtdNum,
-            pesoSacoKg: pesoSacoNum,
-            consumoDiarioKg: consumoNum,
-            dataValidade: validadeFinal,
-            observacoes: editObservacoes.trim(),
-          });
-        } else {
-          listaAtualizada.push(atual);
+      setSalvando(true);
+      try {
+        let pesoNum = converterNumeroDecimal(editPesoSacoKg);
+        if (pesoNum <= 0) {
+          pesoNum = 15;
         }
-      }
+        let unidNum = parseInt(editUnidades, 10);
+        if (isNaN(unidNum)) {
+          unidNum = 0;
+        }
 
-      setListaRacoes(listaAtualizada);
-      setModalEditarVisivel(false);
+        let dataIso = null;
+        if (editDataCompra.trim().length === 10) {
+          dataIso = converterDataBrParaIso(editDataCompra.trim());
+        }
+
+        await racoesApi.atualizar(editId, {
+          marca: marcaLimpa,
+          tipo: editCategoria,
+          peso_saco_kg: pesoNum,
+          unidades: unidNum,
+          data_compra: dataIso,
+        });
+
+        setModalEditarVisivel(false);
+        await carregarDados(false);
+      } catch (erro) {
+        const msg = extrairMensagemErro(erro, 'Não foi possível atualizar a ração.');
+        Alert.alert('Erro', msg);
+      }
+      setSalvando(false);
     }
   }
 
@@ -333,15 +429,20 @@ export default function RacoesScreen({ navigation }) {
     setModalExcluirVisivel(false);
   }
 
-  function confirmarExclusao() {
-    const listaRestante = [];
-    for (let i = 0; i < listaRacoes.length; i++) {
-      if (listaRacoes[i].id !== editId) {
-        listaRestante.push(listaRacoes[i]);
-      }
+  async function confirmarExclusao() {
+    if (salvando === true) {
+      return;
     }
-    setListaRacoes(listaRestante);
-    setModalExcluirVisivel(false);
+    setSalvando(true);
+    try {
+      await racoesApi.excluir(editId);
+      setModalExcluirVisivel(false);
+      await carregarDados(false);
+    } catch (erro) {
+      const msg = extrairMensagemErro(erro, 'Não foi possível excluir a ração.');
+      Alert.alert('Erro', msg);
+    }
+    setSalvando(false);
   }
 
   function obterEstiloBotaoFiltro(chave) {
@@ -408,9 +509,41 @@ export default function RacoesScreen({ navigation }) {
     }
   }
 
-  function renderizarObservacaoCard(textoObs) {
-    if (textoObs !== '') {
-      return <Text style={styles.cardObservacao}>{textoObs}</Text>;
+  function renderizarDestaqueSacoAberto() {
+    if (sacoAbertoAtual === null) {
+      return null;
+    } else {
+      return (
+        <View style={styles.cardSacoAberto}>
+          <View style={styles.sacoAbertoInfo}>
+            <View style={styles.sacoAbertoBadge}>
+              <Text style={styles.sacoAbertoBadgeTexto}>EM USO AGORA</Text>
+            </View>
+            <Text style={styles.sacoAbertoMarca}>{sacoAbertoAtual.marca}</Text>
+            <Text style={styles.sacoAbertoSub}>
+              {sacoAbertoAtual.tipo} • {sacoAbertoAtual.pesoKg} kg • Aberto em {sacoAbertoAtual.dataAbertura}
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.botaoFinalizarSaco}
+            onPress={finalizarSacoAberto}
+            disabled={salvando}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.botaoFinalizarSacoTexto}>Finalizar</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+  }
+
+  function renderizarBannerErro() {
+    if (erroTela !== '') {
+      return (
+        <View style={styles.bannerErro}>
+          <Text style={styles.bannerErroTexto}>{erroTela}</Text>
+        </View>
+      );
     } else {
       return null;
     }
@@ -440,15 +573,15 @@ export default function RacoesScreen({ navigation }) {
           passaFiltro = true;
         }
       } else if (filtroAtivo === 'adulto') {
-        if (item.categoria === 'Adulto') {
+        if (item.categoria.toLowerCase().includes('adulto')) {
           passaFiltro = true;
         }
       } else if (filtroAtivo === 'filhote') {
-        if (item.categoria === 'Filhote') {
+        if (item.categoria.toLowerCase().includes('filhote')) {
           passaFiltro = true;
         }
       } else if (filtroAtivo === 'senior') {
-        if (item.categoria === 'Sênior') {
+        if (item.categoria.toLowerCase().includes('sênior')) {
           passaFiltro = true;
         }
       }
@@ -477,96 +610,83 @@ export default function RacoesScreen({ navigation }) {
   }
 
   function renderizarListagemRacoes() {
-    const itensFiltrados = filtrarRacoes();
-
-    if (itensFiltrados.length === 0) {
+    if (carregando === true) {
       return (
-        <View style={styles.emptyStateCard}>
-          <View style={styles.emptyStateIconeBox}>
-            <Feather name="package" size={22} color="#6B7280" />
-          </View>
-          <Text style={styles.emptyStateTitulo}>Nenhuma ração encontrada</Text>
-          <Text style={styles.emptyStateSubtitulo}>
-            Cadastre uma nova ração ou ajuste os filtros selecionados.
-          </Text>
+        <View style={styles.loadingBox}>
+          <ActivityIndicator size="large" color="#D97706" />
+          <Text style={styles.loadingTexto}>Carregando estoque...</Text>
         </View>
       );
     } else {
-      return (
-        <View style={styles.listaRacoesContainer}>
-          {itensFiltrados.map(function (item) {
-            const status = obterStatusRacao(item);
-            const percentual = calcularPercentualEstoque(item);
-            const corBarra = obterCorBarraProgresso(status);
+      const itensFiltrados = filtrarRacoes();
 
-            return (
-              <TouchableOpacity
-                key={item.id}
-                style={styles.cardRacao}
-                onPress={() => abrirModalEditarRacao(item)}
-                activeOpacity={0.8}
-              >
-                <View style={styles.cardRacaoTopo}>
-                  <View style={styles.cardRacaoTituloGrupo}>
-                    <Text style={styles.cardRacaoMarca}>{item.marca}</Text>
-                    <Text style={styles.cardRacaoCategoria}>
-                      Categoria: {item.categoria} • Saco de {item.pesoSacoKg} kg
-                    </Text>
-                  </View>
+      if (itensFiltrados.length === 0) {
+        return (
+          <View style={styles.emptyStateCard}>
+            <View style={styles.emptyStateIconeBox}>
+              <Feather name="package" size={22} color="#6B7280" />
+            </View>
+            <Text style={styles.emptyStateTitulo}>Nenhuma ração encontrada</Text>
+            <Text style={styles.emptyStateSubtitulo}>
+              Cadastre uma nova ração ou ajuste os filtros selecionados.
+            </Text>
+          </View>
+        );
+      } else {
+        return (
+          <View style={styles.listaRacoesContainer}>
+            {itensFiltrados.map(function (item) {
+              const status = obterStatusRacao(item);
+              const percentual = calcularPercentualEstoque(item);
+              const corBarra = obterCorBarraProgresso(status);
 
-                  <View style={styles.cardRacaoTopoDireita}>
-                    {renderizarTagStatus(status)}
-                    <Feather name="edit-2" size={14} color="#9CA3AF" />
-                  </View>
-                </View>
-
-                <View style={styles.estoqueBarraBloco}>
-                  <View style={styles.estoqueValoresLinha}>
-                    <Text style={styles.estoqueKgDestaque}>
-                      {item.quantidadeKg} kg{' '}
-                      <Text style={styles.estoqueKgSub}>disponíveis</Text>
-                    </Text>
-                    <Text style={styles.estoqueMinimoTexto}>
-                      Mínimo: {item.pesoSacoKg} kg
-                    </Text>
-                  </View>
-
-                  <View style={styles.barraFundo}>
-                    <View
-                      style={[
-                        styles.barraPreenchimento,
-                        { width: String(percentual) + '%', backgroundColor: corBarra },
-                      ]}
-                    />
-                  </View>
-                </View>
-
-                <View style={styles.cardInfoLinha}>
-                  <View style={styles.infoColuna}>
-                    <View style={styles.infoLabelLinha}>
-                      <Feather name="activity" size={12} color="#D97706" />
-                      <Text style={styles.infoLabel}>Consumo Diário</Text>
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  style={styles.cardRacao}
+                  onPress={() => abrirModalEditarRacao(item)}
+                  activeOpacity={0.8}
+                >
+                  <View style={styles.cardRacaoTopo}>
+                    <View style={styles.cardRacaoTituloGrupo}>
+                      <Text style={styles.cardRacaoMarca}>{item.marca}</Text>
+                      <Text style={styles.cardRacaoCategoria}>
+                        {item.categoria} • Saco de {item.pesoSacoKg} kg
+                      </Text>
                     </View>
-                    <Text style={styles.infoValor}>{item.consumoDiarioKg} kg/dia</Text>
-                  </View>
 
-                  <View style={styles.infoDivisor} />
-
-                  <View style={styles.infoColuna}>
-                    <View style={styles.infoLabelLinha}>
-                      <Feather name="calendar" size={12} color="#6B7280" />
-                      <Text style={styles.infoLabel}>Validade / Compra</Text>
+                    <View style={styles.cardRacaoTopoDireita}>
+                      {renderizarTagStatus(status)}
+                      <Feather name="edit-2" size={14} color="#9CA3AF" />
                     </View>
-                    <Text style={styles.infoValor}>{item.dataValidade}</Text>
                   </View>
-                </View>
 
-                {renderizarObservacaoCard(item.observacoes)}
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      );
+                  <View style={styles.estoqueBarraBloco}>
+                    <View style={styles.estoqueValoresLinha}>
+                      <Text style={styles.estoqueKgDestaque}>
+                        {item.quantidadeKg} kg{' '}
+                        <Text style={styles.estoqueKgSub}>({item.unidades} sacos)</Text>
+                      </Text>
+                      <Text style={styles.estoqueMinimoTexto}>
+                        Compra: {item.dataCompra}
+                      </Text>
+                    </View>
+
+                    <View style={styles.barraFundo}>
+                      <View
+                        style={[
+                          styles.barraPreenchimento,
+                          { width: String(percentual) + '%', backgroundColor: corBarra },
+                        ]}
+                      />
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        );
+      }
     }
   }
 
@@ -594,6 +714,14 @@ export default function RacoesScreen({ navigation }) {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={atualizando}
+            onRefresh={() => carregarDados(true)}
+            colors={['#D97706']}
+            tintColor="#D97706"
+          />
+        }
       >
         <View style={styles.topoPaginaLinha}>
           <View style={styles.topoTextos}>
@@ -613,10 +741,12 @@ export default function RacoesScreen({ navigation }) {
           </TouchableOpacity>
         </View>
 
+        {renderizarBannerErro()}
+
         <View style={styles.gridKpis}>
           <View style={styles.kpiCard}>
             <View style={styles.kpiCardTopo}>
-              <Text style={styles.kpiLabel}>ESTOQUE TOTAL</Text>
+              <Text style={styles.kpiLabel}>TOTAL EM KG</Text>
               <View style={styles.kpiIconeVerde}>
                 <Feather name="package" size={16} color="#10B981" />
               </View>
@@ -627,13 +757,13 @@ export default function RacoesScreen({ navigation }) {
 
           <View style={styles.kpiCard}>
             <View style={styles.kpiCardTopo}>
-              <Text style={styles.kpiLabel}>SACOS / ITENS</Text>
+              <Text style={styles.kpiLabel}>TOTAL SACOS</Text>
               <View style={styles.kpiIconeLaranja}>
                 <Feather name="archive" size={16} color="#D97706" />
               </View>
             </View>
             <Text style={styles.kpiValor}>{calcularTotalSacos()}</Text>
-            <Text style={styles.kpiSub}>{listaRacoes.length} marcas cadastradas</Text>
+            <Text style={styles.kpiSub}>{listaRacoes.length} tipos cadastrados</Text>
           </View>
 
           <View style={styles.kpiCard}>
@@ -644,20 +774,22 @@ export default function RacoesScreen({ navigation }) {
               </View>
             </View>
             <Text style={styles.kpiValorAlerta}>{contarAlertasEstoque()}</Text>
-            <Text style={styles.kpiSub}>Baixo ou esgotado</Text>
+            <Text style={styles.kpiSub}>3 ou menos sacos</Text>
           </View>
 
           <View style={styles.kpiCard}>
             <View style={styles.kpiCardTopo}>
-              <Text style={styles.kpiLabel}>CONSUMO DIÁRIO</Text>
+              <Text style={styles.kpiLabel}>MARCAS</Text>
               <View style={styles.kpiIconeLaranja}>
-                <Feather name="activity" size={16} color="#D97706" />
+                <Feather name="tag" size={16} color="#D97706" />
               </View>
             </View>
-            <Text style={styles.kpiValor}>{calcularConsumoDiarioTotal()} kg</Text>
-            <Text style={styles.kpiSub}>Estimativa por dia</Text>
+            <Text style={styles.kpiValor}>{listaRacoes.length}</Text>
+            <Text style={styles.kpiSub}>Itens no estoque</Text>
           </View>
         </View>
+
+        {renderizarDestaqueSacoAberto()}
 
         <View style={styles.barraBuscaContainer}>
           <Feather name="search" size={16} color="#9CA3AF" style={styles.iconeBusca} />
@@ -748,7 +880,7 @@ export default function RacoesScreen({ navigation }) {
                 <Text style={styles.labelModal}>Nome / Marca da Ração *</Text>
                 <TextInput
                   style={styles.inputModal}
-                  placeholder="Ex: Premier Fórmula, Golden Special..."
+                  placeholder="Ex: Premier Fórmula, Royal Canin..."
                   placeholderTextColor="#9CA3AF"
                   value={novaMarca}
                   onChangeText={setNovaMarca}
@@ -789,19 +921,7 @@ export default function RacoesScreen({ navigation }) {
 
               <View style={styles.linhaDuplaModal}>
                 <View style={styles.colunaDuplaModal}>
-                  <Text style={styles.labelModal}>Quantidade Atual (kg) *</Text>
-                  <TextInput
-                    style={styles.inputModal}
-                    placeholder="Ex: 30"
-                    placeholderTextColor="#9CA3AF"
-                    keyboardType="numeric"
-                    value={novaQuantidadeKg}
-                    onChangeText={setNovaQuantidadeKg}
-                  />
-                </View>
-
-                <View style={styles.colunaDuplaModal}>
-                  <Text style={styles.labelModal}>Peso Saco / Mín. (kg) *</Text>
+                  <Text style={styles.labelModal}>Peso do Saco (kg) *</Text>
                   <TextInput
                     style={styles.inputModal}
                     placeholder="Ex: 15"
@@ -811,46 +931,32 @@ export default function RacoesScreen({ navigation }) {
                     onChangeText={setNovoPesoSacoKg}
                   />
                 </View>
-              </View>
-
-              <View style={styles.linhaDuplaModal}>
-                <View style={styles.colunaDuplaModal}>
-                  <Text style={styles.labelModal}>Consumo Diário (kg)</Text>
-                  <TextInput
-                    style={styles.inputModal}
-                    placeholder="Ex: 1.5"
-                    placeholderTextColor="#9CA3AF"
-                    keyboardType="numeric"
-                    value={novoConsumoDiario}
-                    onChangeText={setNovoConsumoDiario}
-                  />
-                </View>
 
                 <View style={styles.colunaDuplaModal}>
-                  <Text style={styles.labelModal}>Validade / Compra</Text>
+                  <Text style={styles.labelModal}>Qtd. de Sacos *</Text>
                   <TextInput
                     style={styles.inputModal}
-                    placeholder="DD/MM/AAAA"
+                    placeholder="Ex: 4"
                     placeholderTextColor="#9CA3AF"
                     keyboardType="numeric"
-                    maxLength={10}
-                    value={novaDataValidade}
-                    onChangeText={alterarNovaDataValidade}
+                    value={novasUnidades}
+                    onChangeText={setNovasUnidades}
                   />
                 </View>
               </View>
 
               <View style={styles.campoModal}>
-                <Text style={styles.labelModal}>Observações</Text>
+                <Text style={styles.labelModal}>Data da Compra</Text>
                 <TextInput
-                  style={styles.inputModalMultiline}
-                  placeholder="Ex: Ração para os filhotes ou lote específico..."
+                  style={styles.inputModal}
+                  placeholder="DD/MM/AAAA"
                   placeholderTextColor="#9CA3AF"
-                  multiline
-                  numberOfLines={3}
-                  textAlignVertical="top"
-                  value={novasObservacoes}
-                  onChangeText={setNovasObservacoes}
+                  keyboardType="numeric"
+                  maxLength={10}
+                  value={novaDataCompra}
+                  onChangeText={function (t) {
+                    setNovaDataCompra(aplicarMascaraData(t));
+                  }}
                 />
               </View>
 
@@ -858,6 +964,7 @@ export default function RacoesScreen({ navigation }) {
                 <TouchableOpacity
                   style={styles.botaoCancelarModal}
                   onPress={fecharModalNovaRacao}
+                  disabled={salvando}
                 >
                   <Text style={styles.botaoCancelarModalTexto}>Cancelar</Text>
                 </TouchableOpacity>
@@ -865,6 +972,7 @@ export default function RacoesScreen({ navigation }) {
                 <TouchableOpacity
                   style={styles.botaoSalvarModal}
                   onPress={salvarNovaRacao}
+                  disabled={salvando}
                 >
                   <Text style={styles.botaoSalvarModalTexto}>Salvar Ração</Text>
                 </TouchableOpacity>
@@ -891,33 +999,34 @@ export default function RacoesScreen({ navigation }) {
               </View>
 
               <View style={styles.caixaBaixaRapida}>
-                <Text style={styles.baixaRapidaTitulo}>MOVIMENTAÇÃO RÁPIDA DE ESTOQUE</Text>
+                <Text style={styles.baixaRapidaTitulo}>MOVIMENTAÇÃO RÁPIDA DE SACOS</Text>
                 <View style={styles.baixaRapidaLinha}>
                   <TouchableOpacity
                     style={styles.botaoBaixaMenos}
-                    onPress={() => ajustarQuantidadeEdit(-1)}
+                    onPress={() => ajustarUnidadesEdit(-1)}
                     activeOpacity={0.8}
                   >
                     <Feather name="minus" size={13} color="#EF4444" />
-                    <Text style={styles.botaoBaixaMenosTexto}>1 kg</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.botaoBaixaMenos}
-                    onPress={() => ajustarQuantidadeEdit(-5)}
-                    activeOpacity={0.8}
-                  >
-                    <Feather name="minus" size={13} color="#EF4444" />
-                    <Text style={styles.botaoBaixaMenosTexto}>5 kg</Text>
+                    <Text style={styles.botaoBaixaMenosTexto}>1 Saco</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
                     style={styles.botaoReporSaco}
-                    onPress={reporUmSacoEdit}
+                    onPress={() => ajustarUnidadesEdit(1)}
                     activeOpacity={0.8}
                   >
                     <Feather name="plus" size={13} color="#10B981" />
                     <Text style={styles.botaoReporSacoTexto}>1 Saco</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.botaoAbrirSaco}
+                    onPress={abrirSacoParaConsumo}
+                    disabled={salvando}
+                    activeOpacity={0.8}
+                  >
+                    <Feather name="box" size={13} color="#D97706" />
+                    <Text style={styles.botaoAbrirSacoTexto}>Abrir Saco</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -965,17 +1074,7 @@ export default function RacoesScreen({ navigation }) {
 
               <View style={styles.linhaDuplaModal}>
                 <View style={styles.colunaDuplaModal}>
-                  <Text style={styles.labelModal}>Quantidade Atual (kg) *</Text>
-                  <TextInput
-                    style={styles.inputModal}
-                    keyboardType="numeric"
-                    value={editQuantidadeKg}
-                    onChangeText={setEditQuantidadeKg}
-                  />
-                </View>
-
-                <View style={styles.colunaDuplaModal}>
-                  <Text style={styles.labelModal}>Peso Saco / Mín. (kg) *</Text>
+                  <Text style={styles.labelModal}>Peso do Saco (kg) *</Text>
                   <TextInput
                     style={styles.inputModal}
                     keyboardType="numeric"
@@ -983,42 +1082,30 @@ export default function RacoesScreen({ navigation }) {
                     onChangeText={setEditPesoSacoKg}
                   />
                 </View>
-              </View>
 
-              <View style={styles.linhaDuplaModal}>
                 <View style={styles.colunaDuplaModal}>
-                  <Text style={styles.labelModal}>Consumo Diário (kg)</Text>
+                  <Text style={styles.labelModal}>Qtd. de Sacos *</Text>
                   <TextInput
                     style={styles.inputModal}
                     keyboardType="numeric"
-                    value={editConsumoDiario}
-                    onChangeText={setEditConsumoDiario}
-                  />
-                </View>
-
-                <View style={styles.colunaDuplaModal}>
-                  <Text style={styles.labelModal}>Validade / Compra</Text>
-                  <TextInput
-                    style={styles.inputModal}
-                    placeholder="DD/MM/AAAA"
-                    placeholderTextColor="#9CA3AF"
-                    keyboardType="numeric"
-                    maxLength={10}
-                    value={editDataValidade}
-                    onChangeText={alterarEditDataValidade}
+                    value={editUnidades}
+                    onChangeText={setEditUnidades}
                   />
                 </View>
               </View>
 
               <View style={styles.campoModal}>
-                <Text style={styles.labelModal}>Observações</Text>
+                <Text style={styles.labelModal}>Data da Compra</Text>
                 <TextInput
-                  style={styles.inputModalMultiline}
-                  multiline
-                  numberOfLines={3}
-                  textAlignVertical="top"
-                  value={editObservacoes}
-                  onChangeText={setEditObservacoes}
+                  style={styles.inputModal}
+                  placeholder="DD/MM/AAAA"
+                  placeholderTextColor="#9CA3AF"
+                  keyboardType="numeric"
+                  maxLength={10}
+                  value={editDataCompra}
+                  onChangeText={function (t) {
+                    setEditDataCompra(aplicarMascaraData(t));
+                  }}
                 />
               </View>
 
@@ -1026,6 +1113,7 @@ export default function RacoesScreen({ navigation }) {
                 <TouchableOpacity
                   style={styles.botaoCancelarModal}
                   onPress={fecharModalEditarRacao}
+                  disabled={salvando}
                 >
                   <Text style={styles.botaoCancelarModalTexto}>Cancelar</Text>
                 </TouchableOpacity>
@@ -1033,6 +1121,7 @@ export default function RacoesScreen({ navigation }) {
                 <TouchableOpacity
                   style={styles.botaoSalvarModal}
                   onPress={salvarEdicaoRacao}
+                  disabled={salvando}
                 >
                   <Text style={styles.botaoSalvarModalTexto}>Salvar Alterações</Text>
                 </TouchableOpacity>
@@ -1071,6 +1160,7 @@ export default function RacoesScreen({ navigation }) {
               <TouchableOpacity
                 style={styles.botaoCancelarModal}
                 onPress={cancelarExclusao}
+                disabled={salvando}
               >
                 <Text style={styles.botaoCancelarModalTexto}>Cancelar</Text>
               </TouchableOpacity>
@@ -1078,6 +1168,7 @@ export default function RacoesScreen({ navigation }) {
               <TouchableOpacity
                 style={styles.botaoConfirmarExclusao}
                 onPress={confirmarExclusao}
+                disabled={salvando}
               >
                 <Text style={styles.botaoSalvarModalTexto}>Sim, remover</Text>
               </TouchableOpacity>
@@ -1168,6 +1259,20 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
+  bannerErro: {
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 14,
+  },
+  bannerErroTexto: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#991B1B',
+    textAlign: 'center',
+  },
   gridKpis: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1234,6 +1339,55 @@ const styles = StyleSheet.create({
     color: '#6B7280',
     marginTop: 2,
   },
+  cardSacoAberto: {
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#D97706',
+    borderRadius: 18,
+    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  sacoAbertoInfo: {
+    flex: 1,
+    paddingRight: 10,
+  },
+  sacoAbertoBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#D97706',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    marginBottom: 4,
+  },
+  sacoAbertoBadgeTexto: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  sacoAbertoMarca: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#1C1105',
+  },
+  sacoAbertoSub: {
+    fontSize: 11,
+    color: '#3C240B',
+    marginTop: 2,
+  },
+  botaoFinalizarSaco: {
+    backgroundColor: '#1C1105',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 10,
+  },
+  botaoFinalizarSacoTexto: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
   barraBuscaContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1279,6 +1433,16 @@ const styles = StyleSheet.create({
   filtroTextoAtivo: {
     color: '#FFFFFF',
     fontWeight: '700',
+  },
+  loadingBox: {
+    paddingVertical: 48,
+    alignItems: 'center',
+    gap: 12,
+  },
+  loadingTexto: {
+    fontSize: 13,
+    color: '#6B7280',
+    fontWeight: '600',
   },
   listaRacoesContainer: {
     gap: 12,
@@ -1350,7 +1514,7 @@ const styles = StyleSheet.create({
     color: '#EF4444',
   },
   estoqueBarraBloco: {
-    marginBottom: 12,
+    marginBottom: 4,
   },
   estoqueValoresLinha: {
     flexDirection: 'row',
@@ -1359,7 +1523,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   estoqueKgDestaque: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '800',
     color: '#1C1105',
   },
@@ -1383,47 +1547,6 @@ const styles = StyleSheet.create({
   barraPreenchimento: {
     height: '100%',
     borderRadius: 999,
-  },
-  cardInfoLinha: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FAF8F5',
-    borderWidth: 1,
-    borderColor: '#EFECE6',
-    borderRadius: 14,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-  },
-  infoColuna: {
-    flex: 1,
-  },
-  infoLabelLinha: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    marginBottom: 3,
-  },
-  infoLabel: {
-    fontSize: 11,
-    color: '#6B7280',
-    fontWeight: '600',
-  },
-  infoValor: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#1C1105',
-  },
-  infoDivisor: {
-    width: 1,
-    height: 28,
-    backgroundColor: '#EFECE6',
-    marginHorizontal: 12,
-  },
-  cardObservacao: {
-    fontSize: 12,
-    color: '#6B7280',
-    marginTop: 10,
-    lineHeight: 17,
   },
   emptyStateCard: {
     backgroundColor: '#FFFFFF',
@@ -1523,7 +1646,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   botaoBaixaMenosTexto: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
     color: '#EF4444',
   },
@@ -1540,9 +1663,26 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   botaoReporSacoTexto: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
     color: '#10B981',
+  },
+  botaoAbrirSaco: {
+    flex: 1,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#D97706',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  botaoAbrirSacoTexto: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#D97706',
   },
   campoModal: {
     marginBottom: 14,
@@ -1595,17 +1735,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     height: 44,
     paddingHorizontal: 14,
-    fontSize: 13,
-    color: '#1C1105',
-  },
-  inputModalMultiline: {
-    backgroundColor: '#FAF8F5',
-    borderWidth: 1,
-    borderColor: '#EFECE6',
-    borderRadius: 14,
-    minHeight: 80,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
     fontSize: 13,
     color: '#1C1105',
   },

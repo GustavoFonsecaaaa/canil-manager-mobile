@@ -308,8 +308,8 @@ export const racoesApi = {
   abrirSaco: function (dados) {
     return api.post('/consumo/abrir', dados);
   },
-  fecharSaco: function (id) {
-    return api.put('/consumo/' + String(id) + '/fechar');
+  fecharSaco: function (id, dataFim) {
+    return api.put('/consumo/' + String(id) + '/fechar', { data_fim: dataFim });
   },
 };
 
