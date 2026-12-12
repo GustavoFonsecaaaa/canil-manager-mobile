@@ -20,6 +20,10 @@ import {
   converterDataIsoParaBr,
   calcularIdadeEClassificacao,
 } from '../../services/api';
+import {
+  solicitarPermissaoNotificacoes,
+  sincronizarNotificacoesCanil,
+} from '../../services/notificacoes';
 
 export default function DashboardScreen({ navigation }) {
   const [carregando, setCarregando] = useState(true);
@@ -168,6 +172,15 @@ export default function DashboardScreen({ navigation }) {
           }
         }
         setRacoesBaixas(baixas);
+      }
+
+      const notificacoesPermitidas = await solicitarPermissaoNotificacoes();
+      if (notificacoesPermitidas === true) {
+        await sincronizarNotificacoesCanil(
+          respVacinas.data,
+          respNinhadas.data,
+          respRacoes.data
+        );
       }
     } catch (erro) {
       setCarregando(false);

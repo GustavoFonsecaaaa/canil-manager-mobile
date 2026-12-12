@@ -173,7 +173,7 @@ export default function ApresentacaoScreen({ navigation }) {
               Dados seguros e sincronizados, acessíveis de qualquer lugar. Estrutura preparada para a nuvem.
             </Text>
           </View>
-        </View>
+        </View> 
       );
     }
   }

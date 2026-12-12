@@ -1,20 +1,24 @@
 import React, { useState, useEffect } from 'react';
 import {
   SafeAreaView,
+  ScrollView,
   View,
   Text,
   TouchableOpacity,
   ActivityIndicator,
+  Alert,
   StyleSheet,
   StatusBar,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { authApi, obterSessao, salvarSessao, limparSessao } from '../../services/api';
+import { dispararNotificacaoTeste } from '../../services/notificacoes';
 
 export default function PerfilScreen({ navigation }) {
   const [nomeUsuario, setNomeUsuario] = useState('Criador');
   const [emailUsuario, setEmailUsuario] = useState('');
   const [carregandoPerfil, setCarregandoPerfil] = useState(true);
+  const [enviandoTeste, setEnviandoTeste] = useState(false);
 
   useEffect(function () {
     carregarDadosUsuario();
@@ -71,9 +75,43 @@ export default function PerfilScreen({ navigation }) {
     navigation.navigate('MainTabs', { screen: 'Dashboard' });
   }
 
+  async function testarNotificacao() {
+    if (enviandoTeste === true) {
+      return;
+    }
+    setEnviandoTeste(true);
+    const sucesso = await dispararNotificacaoTeste();
+    setEnviandoTeste(false);
+
+    if (sucesso === true) {
+      Alert.alert(
+        'Notificação agendada!',
+        'Bloqueie a tela do celular agora e aguarde 5 segundos para ver o alerta de alta prioridade do CanilManager.'
+      );
+    } else {
+      Alert.alert(
+        'Permissão necessária',
+        'Ative as notificações nas configurações do aparelho para receber alertas de vacinas, partos e ração.'
+      );
+    }
+  }
+
   async function sairDaConta() {
     await limparSessao();
     navigation.replace('Login');
+  }
+
+  function renderizarConteudoBotaoTeste() {
+    if (enviandoTeste === true) {
+      return <ActivityIndicator size="small" color="#FFFFFF" />;
+    } else {
+      return (
+        <View style={styles.linhaConteudoBotao}>
+          <Feather name="bell" size={16} color="#FFFFFF" />
+          <Text style={styles.botaoNotificacaoTexto}>Testar Notificação no Celular</Text>
+        </View>
+      );
+    }
   }
 
   function renderizarConteudoCard() {
@@ -105,6 +143,24 @@ export default function PerfilScreen({ navigation }) {
             <Text style={styles.infoValorAtivo}>Conectado</Text>
           </View>
 
+          <View style={styles.secaoNotificacoes}>
+            <View style={styles.notificacoesCabecalho}>
+              <Feather name="bell" size={15} color="#D97706" />
+              <Text style={styles.notificacoesTitulo}>Notificações no Aparelho</Text>
+            </View>
+            <Text style={styles.notificacoesDescricao}>
+              Alertas de alta prioridade às 09:00 para vacinas, previsão de partos e estoque de ração.
+            </Text>
+            <TouchableOpacity
+              style={styles.botaoNotificacao}
+              onPress={testarNotificacao}
+              disabled={enviandoTeste}
+              activeOpacity={0.85}
+            >
+              {renderizarConteudoBotaoTeste()}
+            </TouchableOpacity>
+          </View>
+
           <TouchableOpacity
             style={styles.botaoSair}
             onPress={sairDaConta}
@@ -121,14 +177,17 @@ export default function PerfilScreen({ navigation }) {
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="dark-content" backgroundColor="#F8F5F0" />
-      <View style={styles.container}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
         <TouchableOpacity style={styles.botaoVoltar} onPress={voltarParaDashboard}>
           <Feather name="arrow-left" size={16} color="#D97706" />
           <Text style={styles.botaoVoltarTexto}>Voltar à Tela Principal</Text>
         </TouchableOpacity>
 
         <View style={styles.card}>{renderizarConteudoCard()}</View>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -138,8 +197,8 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F8F5F0',
   },
-  container: {
-    flex: 1,
+  scrollContent: {
+    flexGrow: 1,
     padding: 24,
     justifyContent: 'center',
   },
@@ -229,6 +288,51 @@ const styles = StyleSheet.create({
     color: '#10B981',
     fontWeight: '700',
   },
+  secaoNotificacoes: {
+    width: '100%',
+    backgroundColor: '#FAF8F5',
+    borderWidth: 1,
+    borderColor: '#EFECE6',
+    borderRadius: 18,
+    padding: 16,
+    marginTop: 10,
+    marginBottom: 16,
+  },
+  notificacoesCabecalho: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 6,
+  },
+  notificacoesTitulo: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#1C1105',
+  },
+  notificacoesDescricao: {
+    fontSize: 12,
+    color: '#6B7280',
+    lineHeight: 17,
+    marginBottom: 12,
+  },
+  botaoNotificacao: {
+    width: '100%',
+    height: 46,
+    backgroundColor: '#D97706',
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  linhaConteudoBotao: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  botaoNotificacaoTexto: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
   botaoSair: {
     width: '100%',
     height: 48,
@@ -238,7 +342,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    marginTop: 16,
   },
   botaoSairTexto: {
     color: '#FFFFFF',

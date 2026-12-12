@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "canil-manager-mobile",
+    "name": "CanilManager",
     "slug": "canil-manager-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -10,13 +10,26 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.canilmanager.app",
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.SCHEDULE_EXACT_ALARM"
+      ],
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#F8F5F0",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       }
     },
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "color": "#D97706"
+        }
+      ]
+    ],
     "web": {
       "favicon": "./assets/favicon.png"
     }
