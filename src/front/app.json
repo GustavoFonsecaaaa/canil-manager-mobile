@@ -11,6 +11,15 @@
       "backgroundColor": "#1C1105"
     },
     "userInterfaceStyle": "light",
+    "androidStatusBar": {
+      "backgroundColor": "#F8F5F0",
+      "barStyle": "dark-content",
+      "translucent": false
+    },
+    "androidNavigationBar": {
+      "backgroundColor": "#EFECE6",
+      "barStyle": "dark-content"
+    },
     "ios": {
       "supportsTablet": true
     },
@@ -37,6 +46,11 @@
     ],
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "8cae6ede-8942-471a-bb61-db456982cabe"
+      }
     }
   }
 }

@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import {
-  SafeAreaView,
   ScrollView,
   View,
   Text,
@@ -11,8 +10,8 @@ import {
   ActivityIndicator,
   RefreshControl,
   StyleSheet,
-  StatusBar,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import {
   racoesApi,
@@ -22,6 +21,7 @@ import {
 } from '../../services/api';
 
 export default function RacoesScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
   const [busca, setBusca] = useState('');
   const [filtroAtivo, setFiltroAtivo] = useState('todas');
   const [modalNovoVisivel, setModalNovoVisivel] = useState(false);
@@ -691,10 +691,8 @@ export default function RacoesScreen({ navigation }) {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor="#F8F5F0" />
-
-      <View style={styles.headerMobile}>
+    <View style={styles.safeArea}>
+      <View style={[styles.headerMobile, { paddingTop: insets.top + 10 }]}>
         <View style={styles.espacadorEsquerdo} />
 
         <Text style={styles.logoTexto}>
@@ -1176,7 +1174,7 @@ export default function RacoesScreen({ navigation }) {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 

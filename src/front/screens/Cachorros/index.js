@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import {
-  SafeAreaView,
   ScrollView,
   View,
   Text,
@@ -12,8 +11,8 @@ import {
   ActivityIndicator,
   RefreshControl,
   StyleSheet,
-  StatusBar,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import {
@@ -25,6 +24,7 @@ import {
 } from '../../services/api';
 
 export default function CachorrosScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
   const [busca, setBusca] = useState('');
   const [filtroAtivo, setFiltroAtivo] = useState('todos');
   const [modalVisivel, setModalVisivel] = useState(false);
@@ -491,10 +491,8 @@ export default function CachorrosScreen({ navigation }) {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor="#F8F5F0" />
-
-      <View style={styles.headerMobile}>
+    <View style={styles.safeArea}>
+      <View style={[styles.headerMobile, { paddingTop: insets.top + 10 }]}>
         <View style={styles.espacadorEsquerdo} />
 
         <Text style={styles.logoTexto}>
@@ -704,7 +702,7 @@ export default function CachorrosScreen({ navigation }) {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 

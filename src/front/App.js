@@ -1,5 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, ActivityIndicator, StyleSheet, Platform } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import * as NavigationBar from 'expo-navigation-bar';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -35,6 +38,8 @@ function obterIconeAba(nomeRota) {
 }
 
 function MainTabs() {
+  const insets = useSafeAreaInsets();
+
   return (
     <Tab.Navigator
       screenOptions={function ({ route }) {
@@ -46,8 +51,8 @@ function MainTabs() {
             backgroundColor: '#F8F5F0',
             borderTopWidth: 1,
             borderTopColor: '#EFECE6',
-            height: 64,
-            paddingBottom: 8,
+            height: 62 + insets.bottom,
+            paddingBottom: insets.bottom + 8,
             paddingTop: 6,
           },
           tabBarLabelStyle: {
@@ -95,8 +100,19 @@ export default function App() {
   const [rotaInicial, setRotaInicial] = useState('Apresentacao');
 
   useEffect(function () {
+    configurarBarraSistemaAndroid();
     verificarSessaoSalva();
   }, []);
+
+  async function configurarBarraSistemaAndroid() {
+    if (Platform.OS === 'android') {
+      try {
+        await NavigationBar.setBackgroundColorAsync('#EFECE6');
+        await NavigationBar.setButtonStyleAsync('dark');
+      } catch (erro) {
+      }
+    }
+  }
 
   async function verificarSessaoSalva() {
     try {
@@ -114,31 +130,40 @@ export default function App() {
     setVerificandoSessao(false);
   }
 
-  if (verificandoSessao === true) {
-    return (
-      <View style={styles.splashCarregamento}>
-        <ActivityIndicator size="large" color="#D97706" />
-      </View>
-    );
-  } else {
-    return (
-      <NavigationContainer>
-        <Stack.Navigator
-          initialRouteName={rotaInicial}
-          screenOptions={{
-            headerShown: false,
-          }}
-        >
-          <Stack.Screen name="Apresentacao" component={ApresentacaoScreen} />
-          <Stack.Screen name="Login" component={LoginScreen} />
-          <Stack.Screen name="Cadastro" component={CadastroScreen} />
-          <Stack.Screen name="MainTabs" component={MainTabs} />
-          <Stack.Screen name="DetalhesCachorro" component={DetalhesCachorroScreen} />
-          <Stack.Screen name="Perfil" component={PerfilScreen} />
-        </Stack.Navigator>
-      </NavigationContainer>
-    );
+  function renderizarConteudoPrincipal() {
+    if (verificandoSessao === true) {
+      return (
+        <View style={styles.splashCarregamento}>
+          <ActivityIndicator size="large" color="#D97706" />
+        </View>
+      );
+    } else {
+      return (
+        <NavigationContainer>
+          <Stack.Navigator
+            initialRouteName={rotaInicial}
+            screenOptions={{
+              headerShown: false,
+            }}
+          >
+            <Stack.Screen name="Apresentacao" component={ApresentacaoScreen} />
+            <Stack.Screen name="Login" component={LoginScreen} />
+            <Stack.Screen name="Cadastro" component={CadastroScreen} />
+            <Stack.Screen name="MainTabs" component={MainTabs} />
+            <Stack.Screen name="DetalhesCachorro" component={DetalhesCachorroScreen} />
+            <Stack.Screen name="Perfil" component={PerfilScreen} />
+          </Stack.Navigator>
+        </NavigationContainer>
+      );
+    }
   }
+
+  return (
+    <SafeAreaProvider>
+      <StatusBar style="dark" backgroundColor="#F8F5F0" translucent={false} />
+      {renderizarConteudoPrincipal()}
+    </SafeAreaProvider>
+  );
 }
 
 const styles = StyleSheet.create({

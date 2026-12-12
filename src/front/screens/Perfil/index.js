@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import {
-  SafeAreaView,
   ScrollView,
   View,
   Text,
@@ -12,8 +11,8 @@ import {
   ActivityIndicator,
   Alert,
   StyleSheet,
-  StatusBar,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import {
@@ -30,6 +29,7 @@ import {
 } from '../../services/notificacoes';
 
 export default function PerfilScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
   const [usuarioId, setUsuarioId] = useState('');
   const [tokenAtual, setTokenAtual] = useState('');
   const [manterConectadoAtual, setManterConectadoAtual] = useState(true);
@@ -809,10 +809,8 @@ export default function PerfilScreen({ navigation }) {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor="#F8F5F0" />
-
-      <View style={styles.headerTopo}>
+    <View style={styles.safeArea}>
+      <View style={[styles.headerTopo, { paddingTop: insets.top + 10 }]}>
         <TouchableOpacity
           style={styles.botaoVoltarQuadrado}
           onPress={voltarParaDashboard}
@@ -827,7 +825,7 @@ export default function PerfilScreen({ navigation }) {
       </View>
 
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 40 }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
@@ -871,7 +869,7 @@ export default function PerfilScreen({ navigation }) {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 

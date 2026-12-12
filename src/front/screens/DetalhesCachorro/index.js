@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import {
-  SafeAreaView,
   ScrollView,
   View,
   Text,
@@ -11,8 +10,8 @@ import {
   Alert,
   ActivityIndicator,
   StyleSheet,
-  StatusBar,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import {
@@ -26,6 +25,7 @@ import {
 } from '../../services/api';
 
 export default function DetalhesCachorroScreen({ route, navigation }) {
+  const insets = useSafeAreaInsets();
   function obterCaoInicial() {
     let possuiCao = false;
     if (route) {
@@ -989,10 +989,8 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor="#F8F5F0" />
-
-      <View style={styles.headerTopo}>
+    <View style={styles.safeArea}>
+      <View style={[styles.headerTopo, { paddingTop: insets.top + 10 }]}>
         <TouchableOpacity
           style={styles.botaoVoltarQuadrado}
           onPress={voltarParaLista}
@@ -1007,7 +1005,7 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
       </View>
 
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 40 }]}
         showsVerticalScrollIndicator={false}
       >
         <TouchableOpacity
@@ -1490,7 +1488,7 @@ export default function DetalhesCachorroScreen({ route, navigation }) {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 
