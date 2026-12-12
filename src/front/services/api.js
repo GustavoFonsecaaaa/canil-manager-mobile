@@ -108,6 +108,100 @@ export function extrairMensagemErro(erro, mensagemPadrao) {
   return mensagemPadrao;
 }
 
+export function converterDataBrParaIso(dataBr) {
+  if (!dataBr) {
+    return '';
+  }
+  const limpa = String(dataBr).trim();
+  if (limpa.length !== 10) {
+    return limpa;
+  } else {
+    const partes = limpa.split('/');
+    if (partes.length === 3) {
+      return partes[2] + '-' + partes[1] + '-' + partes[0];
+    } else {
+      return limpa;
+    }
+  }
+}
+
+export function converterDataIsoParaBr(dataIso) {
+  if (!dataIso) {
+    return '';
+  }
+  const texto = String(dataIso).trim();
+  const somenteData = texto.slice(0, 10);
+  const partes = somenteData.split('-');
+  if (partes.length === 3) {
+    return partes[2] + '/' + partes[1] + '/' + partes[0];
+  } else {
+    return texto;
+  }
+}
+
+export function calcularIdadeEClassificacao(dataIso) {
+  if (!dataIso) {
+    return { idadeTexto: 'Idade não informada', classificacao: 'Adulto' };
+  }
+  const somenteData = String(dataIso).trim().slice(0, 10);
+  const partes = somenteData.split('-');
+  if (partes.length !== 3) {
+    return { idadeTexto: 'Idade não informada', classificacao: 'Adulto' };
+  }
+
+  const anoNasc = parseInt(partes[0], 10);
+  const mesNasc = parseInt(partes[1], 10) - 1;
+  const diaNasc = parseInt(partes[2], 10);
+  const nascimento = new Date(anoNasc, mesNasc, diaNasc);
+  const hoje = new Date();
+
+  if (isNaN(nascimento.getTime())) {
+    return { idadeTexto: 'Idade não informada', classificacao: 'Adulto' };
+  }
+
+  let totalMeses = (hoje.getFullYear() - nascimento.getFullYear()) * 12;
+  totalMeses = totalMeses + (hoje.getMonth() - nascimento.getMonth());
+  if (hoje.getDate() < nascimento.getDate()) {
+    totalMeses = totalMeses - 1;
+  }
+  if (totalMeses < 0) {
+    totalMeses = 0;
+  }
+
+  let classificacao = 'Adulto';
+  if (totalMeses < 12) {
+    classificacao = 'Filhote';
+  }
+
+  let idadeTexto = '';
+  if (totalMeses < 1) {
+    idadeTexto = 'Menos de 1 mês';
+  } else if (totalMeses === 1) {
+    idadeTexto = '1 mês';
+  } else if (totalMeses < 12) {
+    idadeTexto = String(totalMeses) + ' meses';
+  } else {
+    const anos = Math.floor(totalMeses / 12);
+    const mesesRestantes = totalMeses % 12;
+    let parteAnos = '';
+    if (anos === 1) {
+      parteAnos = '1 ano';
+    } else {
+      parteAnos = String(anos) + ' anos';
+    }
+
+    if (mesesRestantes === 0) {
+      idadeTexto = parteAnos;
+    } else if (mesesRestantes === 1) {
+      idadeTexto = parteAnos + ' e 1 mês';
+    } else {
+      idadeTexto = parteAnos + ' e ' + String(mesesRestantes) + ' meses';
+    }
+  }
+
+  return { idadeTexto: idadeTexto, classificacao: classificacao };
+}
+
 export const authApi = {
   login: function (email, senha) {
     return api.post('/usuarios/login', { email: email, senha: senha });

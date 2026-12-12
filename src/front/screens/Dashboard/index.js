@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   SafeAreaView,
   ScrollView,
@@ -6,47 +6,187 @@ import {
   Text,
   Image,
   TouchableOpacity,
+  ActivityIndicator,
+  RefreshControl,
   StyleSheet,
   StatusBar,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import {
+  cachorrosApi,
+  vacinasApi,
+  maternidadeApi,
+  racoesApi,
+  converterDataIsoParaBr,
+  calcularIdadeEClassificacao,
+} from '../../services/api';
 
 export default function DashboardScreen({ navigation }) {
+  const [carregando, setCarregando] = useState(true);
+  const [atualizando, setAtualizando] = useState(false);
 
-  const caesRecentes = [
-    {
-      id: '1',
-      nome: 'Valentina',
-      raca: 'Akita',
-      sexo: 'Femea',
-      inicial: 'V',
-      fotoUrl: '',
-    },
-    {
-      id: '2',
-      nome: 'Noan',
-      raca: 'Spitz Alemão',
-      sexo: 'Macho',
-      inicial: 'N',
-      fotoUrl: 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&q=80&w=200',
-    },
-    {
-      id: '3',
-      nome: 'Linda',
-      raca: 'Golden',
-      sexo: 'Femea',
-      inicial: 'L',
-      fotoUrl: 'https://images.unsplash.com/photo-1552053831-71594a27632d?auto=format&fit=crop&q=80&w=200',
-    },
-    {
-      id: '4',
-      nome: 'Kira',
-      raca: 'Lulu',
-      sexo: 'Macho',
-      inicial: 'K',
-      fotoUrl: '',
-    },
-  ];
+  const [totalCaes, setTotalCaes] = useState(0);
+  const [totalMachos, setTotalMachos] = useState(0);
+  const [totalFemeas, setTotalFemeas] = useState(0);
+  const [totalFilhotes, setTotalFilhotes] = useState(0);
+  const [vacinasAlerta, setVacinasAlerta] = useState(0);
+  const [totalNinhadas, setTotalNinhadas] = useState(0);
+  const [racoesBaixas, setRacoesBaixas] = useState(0);
+
+  const [ultimosCios, setUltimosCios] = useState([]);
+  const [caesRecentes, setCaesRecentes] = useState([]);
+
+  async function carregarDashboard(ehRefresh) {
+    if (ehRefresh === true) {
+      setAtualizando(true);
+    } else {
+      setCarregando(true);
+    }
+
+    try {
+      const [respCaes, respVacinas, respNinhadas, respCios, respRacoes] = await Promise.all([
+        cachorrosApi.listar(),
+        vacinasApi.listar(),
+        maternidadeApi.listarNinhadas(),
+        maternidadeApi.listarCios(),
+        racoesApi.listar(),
+      ]);
+
+      if (Array.isArray(respCaes.data)) {
+        const lista = respCaes.data;
+        let machos = 0;
+        let femeas = 0;
+        let filhotes = 0;
+        const recentes = [];
+
+        for (let i = 0; i < lista.length; i++) {
+          const item = lista[i];
+          const calculo = calcularIdadeEClassificacao(item.data_nascimento);
+
+          let sexoFormatado = 'Fêmea';
+          if (item.sexo === 'Macho') {
+            machos = machos + 1;
+            sexoFormatado = 'Macho';
+          } else if (item.sexo === 'macho') {
+            machos = machos + 1;
+            sexoFormatado = 'Macho';
+          } else {
+            femeas = femeas + 1;
+          }
+
+          if (calculo.classificacao === 'Filhote') {
+            filhotes = filhotes + 1;
+          }
+
+          if (recentes.length < 4) {
+            let fotoStr = '';
+            if (item.foto) {
+              fotoStr = String(item.foto);
+            }
+            recentes.push({
+              id: String(item.id),
+              nome: item.nome,
+              raca: item.raca,
+              sexo: sexoFormatado,
+              idade: calculo.idadeTexto,
+              nascimento: converterDataIsoParaBr(item.data_nascimento),
+              classificacao: calculo.classificacao,
+              inicial: String(item.nome).charAt(0).toUpperCase(),
+              fotoUrl: fotoStr,
+            });
+          }
+        }
+
+        setTotalCaes(lista.length);
+        setTotalMachos(machos);
+        setTotalFemeas(femeas);
+        setTotalFilhotes(filhotes);
+        setCaesRecentes(recentes);
+      }
+
+      if (Array.isArray(respVacinas.data)) {
+        let alertasV = 0;
+        const hoje = new Date();
+        hoje.setHours(0, 0, 0, 0);
+
+        for (let i = 0; i < respVacinas.data.length; i++) {
+          const v = respVacinas.data[i];
+          if (v.proxima_dose) {
+            const partes = String(v.proxima_dose).slice(0, 10).split('-');
+            if (partes.length === 3) {
+              const dt = new Date(
+                parseInt(partes[0], 10),
+                parseInt(partes[1], 10) - 1,
+                parseInt(partes[2], 10)
+              );
+              const diffDias = Math.ceil((dt.getTime() - hoje.getTime()) / (1000 * 60 * 60 * 24));
+              if (diffDias <= 7) {
+                alertasV = alertasV + 1;
+              }
+            }
+          }
+        }
+        setVacinasAlerta(alertasV);
+      }
+
+      if (Array.isArray(respNinhadas.data)) {
+        setTotalNinhadas(respNinhadas.data.length);
+      }
+
+      if (Array.isArray(respCios.data)) {
+        const listaC = [];
+        for (let i = 0; i < respCios.data.length; i++) {
+          if (listaC.length < 3) {
+            const c = respCios.data[i];
+            let statusCio = 'Em andamento';
+            if (c.cruzou === 1) {
+              statusCio = 'Cruzou';
+            } else if (c.cruzou === true) {
+              statusCio = 'Cruzou';
+            }
+            listaC.push({
+              id: String(c.id),
+              cachorroNome: c.cachorro_nome,
+              periodo:
+                converterDataIsoParaBr(c.data_inicio) +
+                ' — ' +
+                converterDataIsoParaBr(c.data_fim),
+              status: statusCio,
+            });
+          }
+        }
+        setUltimosCios(listaC);
+      }
+
+      if (Array.isArray(respRacoes.data)) {
+        let baixas = 0;
+        for (let i = 0; i < respRacoes.data.length; i++) {
+          const r = respRacoes.data[i];
+          const unidadesNum = Number(r.unidades);
+          if (unidadesNum <= 3) {
+            baixas = baixas + 1;
+          }
+        }
+        setRacoesBaixas(baixas);
+      }
+    } catch (erro) {
+      setCarregando(false);
+      setAtualizando(false);
+    }
+
+    setCarregando(false);
+    setAtualizando(false);
+  }
+
+  useEffect(function () {
+    carregarDashboard(false);
+
+    const removerListener = navigation.addListener('focus', function () {
+      carregarDashboard(false);
+    });
+
+    return removerListener;
+  }, [navigation]);
 
   function irParaPerfil() {
     navigation.navigate('Perfil');
@@ -54,6 +194,18 @@ export default function DashboardScreen({ navigation }) {
 
   function irParaCachorros() {
     navigation.navigate('Cachorros');
+  }
+
+  function irParaVacinas() {
+    navigation.navigate('Vacinas');
+  }
+
+  function irParaMaternidade() {
+    navigation.navigate('Maternidade');
+  }
+
+  function irParaRacoes() {
+    navigation.navigate('Racoes');
   }
 
   function renderizarAvatarCao(cao) {
@@ -89,6 +241,189 @@ export default function DashboardScreen({ navigation }) {
     }
   }
 
+  function renderizarCios() {
+    if (ultimosCios.length === 0) {
+      return (
+        <Text style={styles.vazioTexto}>Nenhum cio registrado ainda.</Text>
+      );
+    } else {
+      return ultimosCios.map(function (cio) {
+        return (
+          <View key={cio.id} style={styles.itemInternoCard}>
+            <View style={styles.iconeCalendarioBox}>
+              <Feather name="calendar" size={18} color="#D97706" />
+            </View>
+
+            <View style={styles.itemCentroTextos}>
+              <Text style={styles.itemNome}>{cio.cachorroNome}</Text>
+              <Text style={styles.itemData}>{cio.periodo}</Text>
+            </View>
+
+            <View style={styles.badgeCruzou}>
+              <Text style={styles.badgeCruzouTexto}>{cio.status}</Text>
+            </View>
+          </View>
+        );
+      });
+    }
+  }
+
+  function renderizarCaesRecentes() {
+    if (caesRecentes.length === 0) {
+      return (
+        <Text style={styles.vazioTexto}>Nenhum cachorro cadastrado ainda.</Text>
+      );
+    } else {
+      return caesRecentes.map(function (cao) {
+        return (
+          <TouchableOpacity
+            key={cao.id}
+            style={styles.itemInternoCard}
+            onPress={() => navigation.navigate('DetalhesCachorro', { cao: cao })}
+            activeOpacity={0.8}
+          >
+            {renderizarAvatarCao(cao)}
+
+            <View style={styles.itemCentroTextos}>
+              <Text style={styles.itemNome}>{cao.nome}</Text>
+              <Text style={styles.itemRaca}>{cao.raca}</Text>
+            </View>
+
+            <View style={obterEstiloBadgeSexo(cao.sexo)}>
+              <Text style={obterEstiloTextoBadgeSexo(cao.sexo)}>
+                {cao.sexo}
+              </Text>
+            </View>
+          </TouchableOpacity>
+        );
+      });
+    }
+  }
+
+  function renderizarConteudoPrincipal() {
+    if (carregando === true) {
+      return (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#D97706" />
+          <Text style={styles.loadingTexto}>Carregando visão geral...</Text>
+        </View>
+      );
+    } else {
+      return (
+        <View>
+          <View style={styles.listaKpis}>
+            <View style={styles.kpiCard}>
+              <View>
+                <Text style={styles.kpiLabel}>TOTAL DE CÃES</Text>
+                <Text style={styles.kpiValor}>{totalCaes}</Text>
+              </View>
+              <View style={styles.kpiIconeBoxBege}>
+                <Feather name="heart" size={18} color="#D97706" />
+              </View>
+            </View>
+
+            <View style={styles.kpiCard}>
+              <View>
+                <Text style={styles.kpiLabel}>MACHOS</Text>
+                <Text style={styles.kpiValor}>{totalMachos}</Text>
+              </View>
+              <View style={styles.kpiIconeBoxVerde}>
+                <Feather name="user" size={18} color="#10B981" />
+              </View>
+            </View>
+
+            <View style={styles.kpiCard}>
+              <View>
+                <Text style={styles.kpiLabel}>FÊMEAS</Text>
+                <Text style={styles.kpiValor}>{totalFemeas}</Text>
+              </View>
+              <View style={styles.kpiIconeBoxRosa}>
+                <Feather name="user" size={18} color="#EC4899" />
+              </View>
+            </View>
+
+            <View style={styles.kpiCard}>
+              <View>
+                <Text style={styles.kpiLabel}>FILHOTES</Text>
+                <Text style={styles.kpiValor}>{totalFilhotes}</Text>
+              </View>
+              <View style={styles.kpiIconeBoxBege}>
+                <Feather name="smile" size={18} color="#D97706" />
+              </View>
+            </View>
+          </View>
+
+          <View style={styles.alertasResumoRow}>
+            <TouchableOpacity
+              style={styles.alertaMiniCard}
+              onPress={irParaVacinas}
+              activeOpacity={0.8}
+            >
+              <Feather name="shield" size={16} color="#D97706" />
+              <Text style={styles.alertaMiniValor}>{vacinasAlerta}</Text>
+              <Text style={styles.alertaMiniLabel}>Vacinas alerta</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.alertaMiniCard}
+              onPress={irParaMaternidade}
+              activeOpacity={0.8}
+            >
+              <Feather name="users" size={16} color="#10B981" />
+              <Text style={styles.alertaMiniValor}>{totalNinhadas}</Text>
+              <Text style={styles.alertaMiniLabel}>Ninhadas</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.alertaMiniCard}
+              onPress={irParaRacoes}
+              activeOpacity={0.8}
+            >
+              <Feather name="package" size={16} color="#EF4444" />
+              <Text style={styles.alertaMiniValor}>{racoesBaixas}</Text>
+              <Text style={styles.alertaMiniLabel}>Ração baixa</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.painelCard}>
+            <View style={styles.painelHeader}>
+              <Text style={styles.painelTituloSerif}>
+                Últimos Cios{'\n'}Registrados
+              </Text>
+              <TouchableOpacity
+                style={styles.botaoLinkCios}
+                onPress={irParaCachorros}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.linkTextoLaranja}>
+                  Ver todas as{'\n'}fêmeas
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.listaCaesContainer}>{renderizarCios()}</View>
+          </View>
+
+          <View style={styles.painelCard}>
+            <Text style={styles.painelTituloIsoladoSerif}>Cães Recentes</Text>
+
+            <View style={styles.listaCaesContainer}>{renderizarCaesRecentes()}</View>
+
+            <TouchableOpacity
+              style={styles.botaoVerTodosCaes}
+              onPress={irParaCachorros}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.botaoVerTodosCaesTexto}>
+                Ver todos os cachorros
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      );
+    }
+  }
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="dark-content" backgroundColor="#F8F5F0" />
@@ -112,124 +447,23 @@ export default function DashboardScreen({ navigation }) {
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={atualizando}
+            onRefresh={() => carregarDashboard(true)}
+            colors={['#D97706']}
+            tintColor="#D97706"
+          />
+        }
       >
         <View style={styles.cabecalhoPagina}>
           <Text style={styles.tituloPagina}>Tela Principal</Text>
           <Text style={styles.subtituloPagina}>
-            Visão geral do seu canil — sábado, 31 de outubro
+            Visão geral em tempo real do seu canil
           </Text>
         </View>
 
-        <View style={styles.listaKpis}>
-          <View style={styles.kpiCard}>
-            <View>
-              <Text style={styles.kpiLabel}>TOTAL DE CÃES</Text>
-              <Text style={styles.kpiValor}>4</Text>
-            </View>
-            <View style={styles.kpiIconeBoxBege}>
-              <Text style={styles.kpiIconeLaranja}>🐾</Text>
-            </View>
-          </View>
-
-          <View style={styles.kpiCard}>
-            <View>
-              <Text style={styles.kpiLabel}>MACHOS</Text>
-              <Text style={styles.kpiValor}>2</Text>
-            </View>
-            <View style={styles.kpiIconeBoxVerde}>
-              <Text style={styles.kpiIconeVerde}>♂</Text>
-            </View>
-          </View>
-
-          <View style={styles.kpiCard}>
-            <View>
-              <Text style={styles.kpiLabel}>FÊMEAS</Text>
-              <Text style={styles.kpiValor}>2</Text>
-            </View>
-            <View style={styles.kpiIconeBoxRosa}>
-              <Text style={styles.kpiIconeRosa}>♀</Text>
-            </View>
-          </View>
-
-          <View style={styles.kpiCard}>
-            <View>
-              <Text style={styles.kpiLabel}>FILHOTES</Text>
-              <Text style={styles.kpiValor}>0</Text>
-            </View>
-            <View style={styles.kpiIconeBoxBege}>
-              <Text style={styles.kpiIconeLaranja}>☺</Text>
-            </View>
-          </View>
-        </View>
-
-        <View style={styles.painelCard}>
-          <View style={styles.painelHeader}>
-            <Text style={styles.painelTituloSerif}>
-              Últimos Cios{'\n'}Registrados
-            </Text>
-            <TouchableOpacity style={styles.botaoLinkCios} activeOpacity={0.75}>
-              <Text style={styles.linkTextoLaranja}>
-                Ver todas as{'\n'}fêmeas
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.itemInternoCard}>
-            <View style={styles.iconeCalendarioBox}>
-              <View style={styles.calendarioDesenho}>
-                <View style={styles.calendarioTopo} />
-                <View style={styles.calendarioPontoLinha}>
-                  <View style={styles.calendarioPonto} />
-                  <View style={styles.calendarioPonto} />
-                </View>
-              </View>
-            </View>
-
-            <View style={styles.itemCentroTextos}>
-              <Text style={styles.itemNome}>Kira</Text>
-              <Text style={styles.itemData}>01/10/2026 — 10/10/2026</Text>
-            </View>
-
-            <View style={styles.badgeCruzou}>
-              <Text style={styles.badgeCruzouTexto}>Cruzou</Text>
-            </View>
-          </View>
-        </View>
-
-        <View style={styles.painelCard}>
-          <Text style={styles.painelTituloIsoladoSerif}>Cães Recentes</Text>
-
-          <View style={styles.listaCaesContainer}>
-            {caesRecentes.map(function (cao) {
-              return (
-                <View key={cao.id} style={styles.itemInternoCard}>
-                  {renderizarAvatarCao(cao)}
-
-                  <View style={styles.itemCentroTextos}>
-                    <Text style={styles.itemNome}>{cao.nome}</Text>
-                    <Text style={styles.itemRaca}>{cao.raca}</Text>
-                  </View>
-
-                  <View style={obterEstiloBadgeSexo(cao.sexo)}>
-                    <Text style={obterEstiloTextoBadgeSexo(cao.sexo)}>
-                      {cao.sexo}
-                    </Text>
-                  </View>
-                </View>
-              );
-            })}
-          </View>
-
-          <TouchableOpacity
-            style={styles.botaoVerTodosCaes}
-            onPress={irParaCachorros}
-            activeOpacity={0.85}
-          >
-            <Text style={styles.botaoVerTodosCaesTexto}>
-              Ver todos os cachorros
-            </Text>
-          </TouchableOpacity>
-        </View>
+        {renderizarConteudoPrincipal()}
       </ScrollView>
     </SafeAreaView>
   );
@@ -291,9 +525,19 @@ const styles = StyleSheet.create({
     color: '#6B7280',
     marginTop: 4,
   },
+  loadingContainer: {
+    paddingVertical: 48,
+    alignItems: 'center',
+    gap: 12,
+  },
+  loadingTexto: {
+    fontSize: 13,
+    color: '#6B7280',
+    fontWeight: '600',
+  },
   listaKpis: {
     gap: 14,
-    marginBottom: 22,
+    marginBottom: 16,
   },
   kpiCard: {
     backgroundColor: '#FFFFFF',
@@ -327,11 +571,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  kpiIconeLaranja: {
-    fontSize: 19,
-    color: '#D97706',
-    fontWeight: 'bold',
-  },
   kpiIconeBoxVerde: {
     width: 42,
     height: 42,
@@ -339,11 +578,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#D1FAE5',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  kpiIconeVerde: {
-    fontSize: 20,
-    color: '#10B981',
-    fontWeight: 'bold',
   },
   kpiIconeBoxRosa: {
     width: 42,
@@ -353,10 +587,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  kpiIconeRosa: {
+  alertasResumoRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 22,
+  },
+  alertaMiniCard: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#EFECE6',
+    borderRadius: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    gap: 4,
+  },
+  alertaMiniValor: {
     fontSize: 20,
-    color: '#EC4899',
-    fontWeight: 'bold',
+    fontWeight: '800',
+    color: '#1C1105',
+  },
+  alertaMiniLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#6B7280',
+    textAlign: 'center',
   },
   painelCard: {
     backgroundColor: '#FFFFFF',
@@ -401,6 +657,12 @@ const styles = StyleSheet.create({
   listaCaesContainer: {
     gap: 12,
   },
+  vazioTexto: {
+    fontSize: 12,
+    color: '#6B7280',
+    textAlign: 'center',
+    paddingVertical: 12,
+  },
   itemInternoCard: {
     backgroundColor: '#FAF8F5',
     borderWidth: 1,
@@ -419,30 +681,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 14,
-  },
-  calendarioDesenho: {
-    width: 18,
-    height: 16,
-    borderWidth: 1.8,
-    borderColor: '#D97706',
-    borderRadius: 3,
-    overflow: 'hidden',
-  },
-  calendarioTopo: {
-    height: 4,
-    backgroundColor: '#D97706',
-  },
-  calendarioPontoLinha: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-evenly',
-  },
-  calendarioPonto: {
-    width: 2.5,
-    height: 2.5,
-    borderRadius: 1.5,
-    backgroundColor: '#D97706',
   },
   caoAvatarImagem: {
     width: 44,

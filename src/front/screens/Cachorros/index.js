@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   SafeAreaView,
   ScrollView,
@@ -9,71 +9,117 @@ import {
   TouchableOpacity,
   Modal,
   Alert,
+  ActivityIndicator,
+  RefreshControl,
   StyleSheet,
   StatusBar,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import {
+  cachorrosApi,
+  extrairMensagemErro,
+  converterDataBrParaIso,
+  converterDataIsoParaBr,
+  calcularIdadeEClassificacao,
+} from '../../services/api';
 
 export default function CachorrosScreen({ navigation }) {
   const [busca, setBusca] = useState('');
   const [filtroAtivo, setFiltroAtivo] = useState('todos');
   const [modalVisivel, setModalVisivel] = useState(false);
 
+  const [carregando, setCarregando] = useState(true);
+  const [atualizando, setAtualizando] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const [erroLista, setErroLista] = useState('');
+
   const [novoNome, setNovoNome] = useState('');
   const [novaRaca, setNovaRaca] = useState('');
   const [novoSexo, setNovoSexo] = useState('Macho');
   const [novaDataNascimento, setNovaDataNascimento] = useState('');
-  const [novaIdade, setNovaIdade] = useState('');
-  const [novaClassificacao, setNovaClassificacao] = useState('Adulto');
   const [novaFotoUri, setNovaFotoUri] = useState('');
+  const [novaFotoBase64, setNovaFotoBase64] = useState('');
 
-  const [listaCaes, setListaCaes] = useState([
-    {
-      id: '1',
-      nome: 'Valentina',
-      raca: 'Akita',
-      idade: '2 anos',
-      nascimento: '15/03/2024',
-      sexo: 'Fêmea',
-      classificacao: 'Adulto',
-      inicial: 'V',
-      fotoUrl: '',
-    },
-    {
-      id: '2',
-      nome: 'Noan',
-      raca: 'Spitz Alemão',
-      idade: '1 ano e 4 meses',
-      nascimento: '20/06/2025',
-      sexo: 'Macho',
-      classificacao: 'Adulto',
-      inicial: 'N',
-      fotoUrl: 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&q=80&w=200',
-    },
-    {
-      id: '3',
-      nome: 'Linda',
-      raca: 'Golden Retriever',
-      idade: '3 anos',
-      nascimento: '10/10/2023',
-      sexo: 'Fêmea',
-      classificacao: 'Adulto',
-      inicial: 'L',
-      fotoUrl: 'https://images.unsplash.com/photo-1552053831-71594a27632d?auto=format&fit=crop&q=80&w=200',
-    },
-    {
-      id: '4',
-      nome: 'Kira',
-      raca: 'Lulu da Pomerânia',
-      idade: '4 meses',
-      nascimento: '12/08/2026',
-      sexo: 'Macho',
-      classificacao: 'Filhote',
-      inicial: 'K',
-      fotoUrl: '',
-    },
-  ]);
+  const [listaCaes, setListaCaes] = useState([]);
+
+  function mapearCaoDaApi(item) {
+    let nomeSeguro = 'Sem nome';
+    if (item.nome) {
+      nomeSeguro = String(item.nome);
+    }
+
+    let racaSegura = 'Raça não informada';
+    if (item.raca) {
+      racaSegura = String(item.raca);
+    }
+
+    let sexoExibicao = 'Fêmea';
+    if (item.sexo === 'Macho') {
+      sexoExibicao = 'Macho';
+    } else if (item.sexo === 'macho') {
+      sexoExibicao = 'Macho';
+    }
+
+    const calculo = calcularIdadeEClassificacao(item.data_nascimento);
+    const nascimentoBr = converterDataIsoParaBr(item.data_nascimento);
+
+    let fotoSegura = '';
+    if (item.foto) {
+      fotoSegura = String(item.foto);
+    }
+
+    return {
+      id: String(item.id),
+      nome: nomeSeguro,
+      raca: racaSegura,
+      idade: calculo.idadeTexto,
+      nascimento: nascimentoBr,
+      dataNascimentoIso: item.data_nascimento,
+      sexo: sexoExibicao,
+      classificacao: calculo.classificacao,
+      inicial: nomeSeguro.charAt(0).toUpperCase(),
+      fotoUrl: fotoSegura,
+    };
+  }
+
+  async function carregarCachorros(ehRefresh) {
+    if (ehRefresh === true) {
+      setAtualizando(true);
+    } else {
+      setCarregando(true);
+    }
+    setErroLista('');
+
+    try {
+      const resposta = await cachorrosApi.listar();
+      if (resposta.status === 200) {
+        if (Array.isArray(resposta.data)) {
+          const mapeados = [];
+          for (let i = 0; i < resposta.data.length; i++) {
+            mapeados.push(mapearCaoDaApi(resposta.data[i]));
+          }
+          setListaCaes(mapeados);
+        }
+      }
+    } catch (erro) {
+      const msg = extrairMensagemErro(erro, 'Não foi possível carregar a lista de cachorros.');
+      setErroLista(msg);
+    }
+
+    setCarregando(false);
+    setAtualizando(false);
+  }
+
+  useEffect(function () {
+    carregarCachorros(false);
+
+    const removerListener = navigation.addListener('focus', function () {
+      carregarCachorros(false);
+    });
+
+    return removerListener;
+  }, [navigation]);
 
   function irParaPerfil() {
     navigation.navigate('Perfil');
@@ -84,15 +130,14 @@ export default function CachorrosScreen({ navigation }) {
   }
 
   function fecharModalNovoCao() {
+    if (salvando === true) {
+      return;
+    }
     setModalVisivel(false);
   }
 
   function selecionarSexoNovoCao(sexoEscolhido) {
     setNovoSexo(sexoEscolhido);
-  }
-
-  function selecionarClassificacaoNovoCao(classificacaoEscolhida) {
-    setNovaClassificacao(classificacaoEscolhida);
   }
 
   function formatarDataNascimento(texto) {
@@ -129,13 +174,20 @@ export default function CachorrosScreen({ navigation }) {
         mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [1, 1],
-        quality: 0.8,
+        quality: 0.6,
+        base64: true,
       });
 
       if (resultado.canceled === false) {
         if (resultado.assets) {
           if (resultado.assets.length > 0) {
-            setNovaFotoUri(resultado.assets[0].uri);
+            const ativo = resultado.assets[0];
+            setNovaFotoUri(ativo.uri);
+            if (ativo.base64) {
+              setNovaFotoBase64('data:image/jpeg;base64,' + ativo.base64);
+            } else {
+              setNovaFotoBase64('');
+            }
           }
         }
       }
@@ -144,55 +196,66 @@ export default function CachorrosScreen({ navigation }) {
 
   function removerFotoSelecionada() {
     setNovaFotoUri('');
+    setNovaFotoBase64('');
   }
 
-  function cadastrarNovoCao() {
+  async function cadastrarNovoCao() {
+    if (salvando === true) {
+      return;
+    }
+
     const nomeLimpo = novoNome.trim();
     const racaLimpa = novaRaca.trim();
-    const idadeLimpa = novaIdade.trim();
     const nascimentoLimpo = novaDataNascimento.trim();
 
     if (nomeLimpo === '') {
+      Alert.alert('Atenção', 'Informe o nome do cachorro.');
       return;
     } else if (racaLimpa === '') {
+      Alert.alert('Atenção', 'Informe a raça do cachorro.');
+      return;
+    } else if (nascimentoLimpo.length !== 10) {
+      Alert.alert('Atenção', 'Informe a data de nascimento completa no formato DD/MM/AAAA.');
       return;
     } else {
-      let idadeFinal = '1 ano';
-      if (idadeLimpa !== '') {
-        idadeFinal = idadeLimpa;
+      setSalvando(true);
+      try {
+        const dataIso = converterDataBrParaIso(nascimentoLimpo);
+        let sexoApi = 'Femea';
+        if (novoSexo === 'Macho') {
+          sexoApi = 'Macho';
+        }
+
+        let fotoPayload = null;
+        if (novaFotoBase64 !== '') {
+          fotoPayload = novaFotoBase64;
+        }
+
+        const resposta = await cachorrosApi.cadastrar({
+          nome: nomeLimpo,
+          raca: racaLimpa,
+          sexo: sexoApi,
+          data_nascimento: dataIso,
+          foto: fotoPayload,
+        });
+
+        if (resposta.status === 201) {
+          setNovoNome('');
+          setNovaRaca('');
+          setNovoSexo('Macho');
+          setNovaDataNascimento('');
+          setNovaFotoUri('');
+          setNovaFotoBase64('');
+          setModalVisivel(false);
+          await carregarCachorros(false);
+        } else {
+          Alert.alert('Erro', 'Não foi possível cadastrar o cachorro.');
+        }
+      } catch (erro) {
+        const msg = extrairMensagemErro(erro, 'Erro ao salvar cachorro no servidor.');
+        Alert.alert('Erro', msg);
       }
-
-      let nascimentoFinal = '01/01/2025';
-      if (nascimentoLimpo !== '') {
-        nascimentoFinal = nascimentoLimpo;
-      }
-
-      const primeiraLetra = nomeLimpo.charAt(0).toUpperCase();
-      const novoRegistro = {
-        id: String(listaCaes.length + 1),
-        nome: nomeLimpo,
-        raca: racaLimpa,
-        idade: idadeFinal,
-        nascimento: nascimentoFinal,
-        sexo: novoSexo,
-        classificacao: novaClassificacao,
-        inicial: primeiraLetra,
-        fotoUrl: novaFotoUri,
-      };
-
-      const novaLista = [];
-      for (let i = 0; i < listaCaes.length; i++) {
-        novaLista.push(listaCaes[i]);
-      }
-      novaLista.push(novoRegistro);
-
-      setListaCaes(novaLista);
-      setNovoNome('');
-      setNovaRaca('');
-      setNovaDataNascimento('');
-      setNovaIdade('');
-      setNovaFotoUri('');
-      setModalVisivel(false);
+      setSalvando(false);
     }
   }
 
@@ -228,19 +291,11 @@ export default function CachorrosScreen({ navigation }) {
     }
   }
 
-  function obterEstiloBotaoClassificacaoModal(opcao) {
-    if (novaClassificacao === opcao) {
-      return [styles.opcaoSeletorBotao, styles.opcaoSeletorBotaoAtivo];
+  function renderizarConteudoBotaoSalvar() {
+    if (salvando === true) {
+      return <ActivityIndicator size="small" color="#FFFFFF" />;
     } else {
-      return styles.opcaoSeletorBotao;
-    }
-  }
-
-  function obterEstiloTextoClassificacaoModal(opcao) {
-    if (novaClassificacao === opcao) {
-      return [styles.opcaoSeletorTexto, styles.opcaoSeletorTextoAtivo];
-    } else {
-      return styles.opcaoSeletorTexto;
+      return <Text style={styles.botaoSalvarModalTexto}>Cadastrar</Text>;
     }
   }
 
@@ -367,50 +422,71 @@ export default function CachorrosScreen({ navigation }) {
     return resultado;
   }
 
-  function renderizarListagemCaes() {
-    const caesFiltrados = filtrarCaes();
-
-    if (caesFiltrados.length === 0) {
+  function renderizarBannerErro() {
+    if (erroLista !== '') {
       return (
-        <View style={styles.emptyStateContainer}>
-          <View style={styles.emptyStateIconeCirculo}>
-            <Feather name="search" size={22} color="#6B7280" />
-          </View>
-          <Text style={styles.emptyStateTitulo}>Nenhum cachorro encontrado</Text>
-          <Text style={styles.emptyStateSubtitulo}>
-            Cadastre um novo cachorro ou tente ajustar a busca
-          </Text>
+        <View style={styles.bannerErro}>
+          <Text style={styles.bannerErroTexto}>{erroLista}</Text>
         </View>
       );
     } else {
+      return null;
+    }
+  }
+
+  function renderizarListagemCaes() {
+    if (carregando === true) {
       return (
-        <View style={styles.listaCards}>
-          {caesFiltrados.map(function (cao) {
-            return (
-              <TouchableOpacity
-                key={cao.id}
-                style={styles.cardCao}
-                onPress={() => navigation.navigate('DetalhesCachorro', { cao })}
-                activeOpacity={0.8}
-              >
-                {renderizarAvatar(cao)}
-
-                <View style={styles.infoCentral}>
-                  <Text style={styles.nomeCao}>{cao.nome}</Text>
-                  <Text style={styles.detalhesSecundarios}>
-                    {cao.raca} • {cao.idade}
-                  </Text>
-                </View>
-
-                <View style={styles.tagsColunaDireita}>
-                  {renderizarTagSexo(cao.sexo)}
-                  {renderizarTagClassificacao(cao.classificacao)}
-                </View>
-              </TouchableOpacity>
-            );
-          })}
+        <View style={styles.loadingBox}>
+          <ActivityIndicator size="large" color="#D97706" />
+          <Text style={styles.loadingTexto}>Carregando cachorros...</Text>
         </View>
       );
+    } else {
+      const caesFiltrados = filtrarCaes();
+
+      if (caesFiltrados.length === 0) {
+        return (
+          <View style={styles.emptyStateContainer}>
+            <View style={styles.emptyStateIconeCirculo}>
+              <Feather name="search" size={22} color="#6B7280" />
+            </View>
+            <Text style={styles.emptyStateTitulo}>Nenhum cachorro encontrado</Text>
+            <Text style={styles.emptyStateSubtitulo}>
+              Cadastre um novo cachorro ou tente ajustar a busca
+            </Text>
+          </View>
+        );
+      } else {
+        return (
+          <View style={styles.listaCards}>
+            {caesFiltrados.map(function (cao) {
+              return (
+                <TouchableOpacity
+                  key={cao.id}
+                  style={styles.cardCao}
+                  onPress={() => navigation.navigate('DetalhesCachorro', { cao: cao })}
+                  activeOpacity={0.8}
+                >
+                  {renderizarAvatar(cao)}
+
+                  <View style={styles.infoCentral}>
+                    <Text style={styles.nomeCao}>{cao.nome}</Text>
+                    <Text style={styles.detalhesSecundarios}>
+                      {cao.raca} • {cao.idade}
+                    </Text>
+                  </View>
+
+                  <View style={styles.tagsColunaDireita}>
+                    {renderizarTagSexo(cao.sexo)}
+                    {renderizarTagClassificacao(cao.classificacao)}
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        );
+      }
     }
   }
 
@@ -438,6 +514,14 @@ export default function CachorrosScreen({ navigation }) {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={atualizando}
+            onRefresh={() => carregarCachorros(true)}
+            colors={['#D97706']}
+            tintColor="#D97706"
+          />
+        }
       >
         <View style={styles.topoPaginaLinha}>
           <View style={styles.topoTextos}>
@@ -456,6 +540,8 @@ export default function CachorrosScreen({ navigation }) {
             <Text style={styles.botaoNovoCaoTexto}>Cadastrar Novo Cão</Text>
           </TouchableOpacity>
         </View>
+
+        {renderizarBannerErro()}
 
         <View style={styles.barraBuscaContainer}>
           <Feather name="search" size={16} color="#9CA3AF" style={styles.iconeBusca} />
@@ -564,17 +650,6 @@ export default function CachorrosScreen({ navigation }) {
               </View>
 
               <View style={styles.campoModal}>
-                <Text style={styles.labelModal}>Idade</Text>
-                <TextInput
-                  style={styles.inputModal}
-                  placeholder="Ex: 2 anos ou 4 meses"
-                  placeholderTextColor="#9CA3AF"
-                  value={novaIdade}
-                  onChangeText={setNovaIdade}
-                />
-              </View>
-
-              <View style={styles.campoModal}>
                 <Text style={styles.labelModal}>Sexo *</Text>
                 <View style={styles.seletoresLinha}>
                   <TouchableOpacity
@@ -589,25 +664,6 @@ export default function CachorrosScreen({ navigation }) {
                     onPress={() => selecionarSexoNovoCao('Fêmea')}
                   >
                     <Text style={obterEstiloTextoSexoModal('Fêmea')}>Fêmea</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              <View style={styles.campoModal}>
-                <Text style={styles.labelModal}>Classificação *</Text>
-                <View style={styles.seletoresLinha}>
-                  <TouchableOpacity
-                    style={obterEstiloBotaoClassificacaoModal('Adulto')}
-                    onPress={() => selecionarClassificacaoNovoCao('Adulto')}
-                  >
-                    <Text style={obterEstiloTextoClassificacaoModal('Adulto')}>Adulto</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={obterEstiloBotaoClassificacaoModal('Filhote')}
-                    onPress={() => selecionarClassificacaoNovoCao('Filhote')}
-                  >
-                    <Text style={obterEstiloTextoClassificacaoModal('Filhote')}>Filhote</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -631,6 +687,7 @@ export default function CachorrosScreen({ navigation }) {
                 <TouchableOpacity
                   style={styles.botaoCancelarModal}
                   onPress={fecharModalNovoCao}
+                  disabled={salvando}
                 >
                   <Text style={styles.botaoCancelarModalTexto}>Cancelar</Text>
                 </TouchableOpacity>
@@ -638,8 +695,9 @@ export default function CachorrosScreen({ navigation }) {
                 <TouchableOpacity
                   style={styles.botaoSalvarModal}
                   onPress={cadastrarNovoCao}
+                  disabled={salvando}
                 >
-                  <Text style={styles.botaoSalvarModalTexto}>Cadastrar</Text>
+                  {renderizarConteudoBotaoSalvar()}
                 </TouchableOpacity>
               </View>
             </ScrollView>
@@ -729,6 +787,20 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
+  bannerErro: {
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 14,
+  },
+  bannerErroTexto: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#991B1B',
+    textAlign: 'center',
+  },
   barraBuscaContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -774,6 +846,16 @@ const styles = StyleSheet.create({
   filtroTextoAtivo: {
     color: '#FFFFFF',
     fontWeight: '700',
+  },
+  loadingBox: {
+    paddingVertical: 48,
+    alignItems: 'center',
+    gap: 12,
+  },
+  loadingTexto: {
+    fontSize: 13,
+    color: '#6B7280',
+    fontWeight: '600',
   },
   listaCards: {
     gap: 12,
