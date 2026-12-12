@@ -48,13 +48,15 @@ export default function DashboardScreen({ navigation }) {
     }
 
     try {
-      const [respCaes, respVacinas, respNinhadas, respCios, respRacoes] = await Promise.all([
-        cachorrosApi.listar(),
-        vacinasApi.listar(),
-        maternidadeApi.listarNinhadas(),
-        maternidadeApi.listarCios(),
-        racoesApi.listar(),
-      ]);
+      const [respCaes, respVacinas, respNinhadas, respCios, respRacoes, respConsumos] =
+        await Promise.all([
+          cachorrosApi.listar(),
+          vacinasApi.listar(),
+          maternidadeApi.listarNinhadas(),
+          maternidadeApi.listarCios(),
+          racoesApi.listar(),
+          racoesApi.listarConsumo(),
+        ]);
 
       if (Array.isArray(respCaes.data)) {
         const lista = respCaes.data;
@@ -179,7 +181,10 @@ export default function DashboardScreen({ navigation }) {
         await sincronizarNotificacoesCanil(
           respVacinas.data,
           respNinhadas.data,
-          respRacoes.data
+          respRacoes.data,
+          respCios.data,
+          respCaes.data,
+          respConsumos.data
         );
       }
     } catch (erro) {
