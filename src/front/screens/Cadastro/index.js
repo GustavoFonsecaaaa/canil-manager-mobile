@@ -6,9 +6,12 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  ActivityIndicator,
   StyleSheet,
   StatusBar,
 } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { authApi, extrairMensagemErro } from '../../services/api';
 
 export default function CadastroScreen({ navigation }) {
   const [nome, setNome] = useState('');
@@ -17,6 +20,7 @@ export default function CadastroScreen({ navigation }) {
   const [confirmarSenha, setConfirmarSenha] = useState('');
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [mostrarConfirmarSenha, setMostrarConfirmarSenha] = useState(false);
+  const [carregando, setCarregando] = useState(false);
   const [toastMensagem, setToastMensagem] = useState('');
   const [toastTipo, setToastTipo] = useState('erro');
 
@@ -52,19 +56,19 @@ export default function CadastroScreen({ navigation }) {
     }
   }
 
-  function obterIconeOlhoSenha() {
+  function renderizarIconeOlhoSenha() {
     if (mostrarSenha === true) {
-      return '🙈';
+      return <Feather name="eye-off" size={18} color="#6B7280" />;
     } else {
-      return '👁';
+      return <Feather name="eye" size={18} color="#6B7280" />;
     }
   }
 
-  function obterIconeOlhoConfirmarSenha() {
+  function renderizarIconeOlhoConfirmarSenha() {
     if (mostrarConfirmarSenha === true) {
-      return '🙈';
+      return <Feather name="eye-off" size={18} color="#6B7280" />;
     } else {
-      return '👁';
+      return <Feather name="eye" size={18} color="#6B7280" />;
     }
   }
 
@@ -73,29 +77,55 @@ export default function CadastroScreen({ navigation }) {
     setToastTipo(tipo);
   }
 
-  function handleCadastro() {
+  async function handleCadastro() {
+    if (carregando === true) {
+      return;
+    }
+
     const nomeLimpo = nome.trim();
     const emailLimpo = email.trim();
 
-    if (!nomeLimpo || !emailLimpo || !senha || !confirmarSenha) {
-      exibirToast('Preencha todos os campos para criar a conta.', 'erro');
+    if (nomeLimpo === '') {
+      exibirToast('Informe o nome do canil ou criador.', 'erro');
       return;
-    }
-
-    if (senha.length < 6) {
+    } else if (emailLimpo === '') {
+      exibirToast('Informe um endereço de e-mail.', 'erro');
+      return;
+    } else if (senha === '') {
+      exibirToast('Crie uma senha para continuar.', 'erro');
+      return;
+    } else if (senha.length < 6) {
       exibirToast('A senha deve ter no mínimo 6 caracteres.', 'erro');
       return;
-    }
-
-    if (senha !== confirmarSenha) {
+    } else if (senha !== confirmarSenha) {
       exibirToast('As senhas não coincidem!', 'erro');
       return;
-    }
+    } else {
+      setCarregando(true);
+      setToastMensagem('');
 
-    exibirToast('Conta criada com sucesso! Redirecionando para o login...', 'sucesso');
-    setTimeout(function () {
-      navigation.replace('Login');
-    }, 1000);
+      try {
+        const resposta = await authApi.cadastrar(nomeLimpo, emailLimpo, senha);
+
+        if (resposta.status === 201) {
+          exibirToast('Conta criada com sucesso! Redirecionando para o login...', 'sucesso');
+          setTimeout(function () {
+            setCarregando(false);
+            navigation.replace('Login');
+          }, 900);
+        } else {
+          setCarregando(false);
+          exibirToast('Não foi possível criar a conta. Tente novamente.', 'erro');
+        }
+      } catch (erro) {
+        setCarregando(false);
+        const mensagem = extrairMensagemErro(
+          erro,
+          'Não foi possível conectar ao servidor. Tente novamente.'
+        );
+        exibirToast(mensagem, 'erro');
+      }
+    }
   }
 
   function irParaLogin() {
@@ -104,6 +134,22 @@ export default function CadastroScreen({ navigation }) {
 
   function voltarParaApresentacao() {
     navigation.navigate('Apresentacao');
+  }
+
+  function renderizarConteudoBotaoCriar() {
+    if (carregando === true) {
+      return <ActivityIndicator size="small" color="#FFFFFF" />;
+    } else {
+      return <Text style={styles.botaoCriarContaTexto}>Criar conta</Text>;
+    }
+  }
+
+  function obterEstiloBotaoCriar() {
+    if (carregando === true) {
+      return [styles.botaoCriarConta, styles.botaoDesabilitado];
+    } else {
+      return styles.botaoCriarConta;
+    }
   }
 
   function renderizarToast() {
@@ -142,7 +188,7 @@ export default function CadastroScreen({ navigation }) {
           >
             <View style={styles.logoLinha}>
               <View style={styles.logoIcone}>
-                <Text style={styles.logoIconeTexto}>♥</Text>
+                <Feather name="heart" size={18} color="#FFFFFF" />
               </View>
               <Text style={styles.marcaTexto}>
                 Canil<Text style={styles.marcaDestaque}>Manager</Text>
@@ -162,6 +208,7 @@ export default function CadastroScreen({ navigation }) {
                 style={styles.input}
                 placeholder="Seu nome ou nome do canil"
                 placeholderTextColor="#9CA3AF"
+                editable={carregando === false}
                 value={nome}
                 onChangeText={setNome}
               />
@@ -175,6 +222,7 @@ export default function CadastroScreen({ navigation }) {
                 placeholderTextColor="#9CA3AF"
                 keyboardType="email-address"
                 autoCapitalize="none"
+                editable={carregando === false}
                 value={email}
                 onChangeText={setEmail}
               />
@@ -188,6 +236,7 @@ export default function CadastroScreen({ navigation }) {
                   placeholder="Mínimo 6 caracteres"
                   placeholderTextColor="#9CA3AF"
                   secureTextEntry={obterSecureTextSenha()}
+                  editable={carregando === false}
                   value={senha}
                   onChangeText={setSenha}
                 />
@@ -196,7 +245,7 @@ export default function CadastroScreen({ navigation }) {
                   onPress={alternarVisibilidadeSenha}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.iconeOlhoTexto}>{obterIconeOlhoSenha()}</Text>
+                  {renderizarIconeOlhoSenha()}
                 </TouchableOpacity>
               </View>
             </View>
@@ -209,6 +258,7 @@ export default function CadastroScreen({ navigation }) {
                   placeholder="Repita a senha"
                   placeholderTextColor="#9CA3AF"
                   secureTextEntry={obterSecureTextConfirmarSenha()}
+                  editable={carregando === false}
                   value={confirmarSenha}
                   onChangeText={setConfirmarSenha}
                 />
@@ -217,17 +267,18 @@ export default function CadastroScreen({ navigation }) {
                   onPress={alternarVisibilidadeConfirmarSenha}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.iconeOlhoTexto}>{obterIconeOlhoConfirmarSenha()}</Text>
+                  {renderizarIconeOlhoConfirmarSenha()}
                 </TouchableOpacity>
               </View>
             </View>
 
             <TouchableOpacity
-              style={styles.botaoCriarConta}
+              style={obterEstiloBotaoCriar()}
               onPress={handleCadastro}
+              disabled={carregando}
               activeOpacity={0.9}
             >
-              <Text style={styles.botaoCriarContaTexto}>Criar conta</Text>
+              {renderizarConteudoBotaoCriar()}
             </TouchableOpacity>
 
             <View style={styles.rodapeFormulario}>
@@ -277,12 +328,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: 10,
   },
-  logoIconeTexto: {
-    color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: 'bold',
-  },
   marcaTexto: {
+    fontFamily: 'serif',
     fontSize: 30,
     fontWeight: '800',
     color: '#1C1105',
@@ -381,10 +428,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  iconeOlhoTexto: {
-    fontSize: 16,
-    color: '#6B7280',
-  },
   botaoCriarConta: {
     width: '100%',
     height: 50,
@@ -393,6 +436,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 8,
+  },
+  botaoDesabilitado: {
+    opacity: 0.7,
   },
   botaoCriarContaTexto: {
     color: '#FFFFFF',

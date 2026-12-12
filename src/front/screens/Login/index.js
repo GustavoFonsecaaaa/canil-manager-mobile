@@ -6,14 +6,18 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  ActivityIndicator,
   StyleSheet,
   StatusBar,
 } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { authApi, salvarSessao, extrairMensagemErro } from '../../services/api';
 
 export default function LoginScreen({ navigation }) {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [mostrarSenha, setMostrarSenha] = useState(false);
+  const [carregando, setCarregando] = useState(false);
   const [toastMensagem, setToastMensagem] = useState('');
   const [toastTipo, setToastTipo] = useState('erro');
 
@@ -33,11 +37,11 @@ export default function LoginScreen({ navigation }) {
     }
   }
 
-  function obterIconeOlho() {
+  function renderizarIconeOlho() {
     if (mostrarSenha === true) {
-      return '🙈';
+      return <Feather name="eye-off" size={18} color="#6B7280" />;
     } else {
-      return '👁';
+      return <Feather name="eye" size={18} color="#6B7280" />;
     }
   }
 
@@ -46,18 +50,46 @@ export default function LoginScreen({ navigation }) {
     setToastTipo(tipo);
   }
 
-  function handleLogin() {
+  async function handleLogin() {
+    if (carregando === true) {
+      return;
+    }
+
     const emailLimpo = email.trim();
     const senhaLimpa = senha.trim();
 
-    if (!emailLimpo || !senhaLimpa) {
-      exibirToast('Preencha o e-mail e a senha para entrar.', 'erro');
+    if (emailLimpo === '') {
+      exibirToast('Informe o seu e-mail para entrar.', 'erro');
+      return;
+    } else if (senhaLimpa === '') {
+      exibirToast('Informe a sua senha para entrar.', 'erro');
       return;
     } else {
-      exibirToast('Login realizado com sucesso! Redirecionando...', 'sucesso');
-      setTimeout(function () {
-        navigation.replace('MainTabs');
-      }, 1000);
+      setCarregando(true);
+      setToastMensagem('');
+
+      try {
+        const resposta = await authApi.login(emailLimpo, senhaLimpa);
+
+        if (resposta.status === 200) {
+          await salvarSessao(resposta.data);
+          exibirToast('Login realizado com sucesso! Redirecionando...', 'sucesso');
+          setTimeout(function () {
+            setCarregando(false);
+            navigation.replace('MainTabs');
+          }, 700);
+        } else {
+          setCarregando(false);
+          exibirToast('Não foi possível autenticar. Tente novamente.', 'erro');
+        }
+      } catch (erro) {
+        setCarregando(false);
+        const mensagem = extrairMensagemErro(
+          erro,
+          'Não foi possível conectar ao servidor. Verifique suas credenciais.'
+        );
+        exibirToast(mensagem, 'erro');
+      }
     }
   }
 
@@ -67,6 +99,22 @@ export default function LoginScreen({ navigation }) {
 
   function voltarParaApresentacao() {
     navigation.navigate('Apresentacao');
+  }
+
+  function renderizarConteudoBotaoEntrar() {
+    if (carregando === true) {
+      return <ActivityIndicator size="small" color="#FFFFFF" />;
+    } else {
+      return <Text style={styles.botaoEntrarTexto}>Entrar</Text>;
+    }
+  }
+
+  function obterEstiloBotaoEntrar() {
+    if (carregando === true) {
+      return [styles.botaoEntrar, styles.botaoDesabilitado];
+    } else {
+      return styles.botaoEntrar;
+    }
   }
 
   function renderizarToast() {
@@ -105,7 +153,7 @@ export default function LoginScreen({ navigation }) {
           >
             <View style={styles.logoLinha}>
               <View style={styles.logoIcone}>
-                <Text style={styles.logoIconeTexto}>♥</Text>
+                <Feather name="heart" size={18} color="#FFFFFF" />
               </View>
               <Text style={styles.marcaTexto}>
                 Canil<Text style={styles.marcaDestaque}>Manager</Text>
@@ -127,6 +175,7 @@ export default function LoginScreen({ navigation }) {
                 placeholderTextColor="#9CA3AF"
                 keyboardType="email-address"
                 autoCapitalize="none"
+                editable={carregando === false}
                 value={email}
                 onChangeText={setEmail}
               />
@@ -140,6 +189,7 @@ export default function LoginScreen({ navigation }) {
                   placeholder="Sua senha"
                   placeholderTextColor="#9CA3AF"
                   secureTextEntry={obterPropriedadeSecureText()}
+                  editable={carregando === false}
                   value={senha}
                   onChangeText={setSenha}
                 />
@@ -148,17 +198,18 @@ export default function LoginScreen({ navigation }) {
                   onPress={alternarVisibilidadeSenha}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.iconeOlhoTexto}>{obterIconeOlho()}</Text>
+                  {renderizarIconeOlho()}
                 </TouchableOpacity>
               </View>
             </View>
 
             <TouchableOpacity
-              style={styles.botaoEntrar}
+              style={obterEstiloBotaoEntrar()}
               onPress={handleLogin}
+              disabled={carregando}
               activeOpacity={0.9}
             >
-              <Text style={styles.botaoEntrarTexto}>Entrar</Text>
+              {renderizarConteudoBotaoEntrar()}
             </TouchableOpacity>
 
             <View style={styles.rodapeFormulario}>
@@ -167,13 +218,6 @@ export default function LoginScreen({ navigation }) {
                 <Text style={styles.rodapeLink}>Cadastre-se</Text>
               </TouchableOpacity>
             </View>
-          </View>
-
-          <View style={styles.dicaAcessoContainer}>
-            <Text style={styles.dicaAcessoTexto}>
-              Use <Text style={styles.dicaAcessoDestaque}>admin@canil.com</Text> /{' '}
-              <Text style={styles.dicaAcessoDestaque}>123456</Text> para testar
-            </Text>
           </View>
         </View>
       </ScrollView>
@@ -215,12 +259,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: 10,
   },
-  logoIconeTexto: {
-    color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: 'bold',
-  },
   marcaTexto: {
+    fontFamily: 'serif',
     fontSize: 30,
     fontWeight: '800',
     color: '#1C1105',
@@ -319,10 +359,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  iconeOlhoTexto: {
-    fontSize: 16,
-    color: '#6B7280',
-  },
   botaoEntrar: {
     width: '100%',
     height: 50,
@@ -331,6 +367,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 8,
+  },
+  botaoDesabilitado: {
+    opacity: 0.7,
   },
   botaoEntrarTexto: {
     color: '#FFFFFF',
@@ -351,17 +390,5 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: '#D97706',
-  },
-  dicaAcessoContainer: {
-    marginTop: 24,
-    alignItems: 'center',
-  },
-  dicaAcessoTexto: {
-    fontSize: 12,
-    color: '#6B7280',
-  },
-  dicaAcessoDestaque: {
-    fontWeight: '700',
-    color: '#1C1105',
   },
 });

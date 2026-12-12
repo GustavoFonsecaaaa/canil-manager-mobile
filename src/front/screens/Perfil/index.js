@@ -1,27 +1,69 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   SafeAreaView,
   View,
   Text,
   TouchableOpacity,
+  ActivityIndicator,
   StyleSheet,
   StatusBar,
 } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { authApi, obterSessao, salvarSessao, limparSessao } from '../../services/api';
 
-export default function PerfilScreen({ route, navigation }) {
-  function obterNomeUsuario() {
-    if (route && route.params && route.params.usuarioNome) {
-      return route.params.usuarioNome;
-    } else {
-      return 'Criador';
+export default function PerfilScreen({ navigation }) {
+  const [nomeUsuario, setNomeUsuario] = useState('Criador');
+  const [emailUsuario, setEmailUsuario] = useState('');
+  const [carregandoPerfil, setCarregandoPerfil] = useState(true);
+
+  useEffect(function () {
+    carregarDadosUsuario();
+  }, []);
+
+  async function carregarDadosUsuario() {
+    setCarregandoPerfil(true);
+    try {
+      const sessao = await obterSessao();
+      if (sessao.usuario) {
+        if (sessao.usuario.nome) {
+          setNomeUsuario(sessao.usuario.nome);
+        }
+        if (sessao.usuario.email) {
+          setEmailUsuario(sessao.usuario.email);
+        }
+      }
+
+      if (sessao.token) {
+        const resposta = await authApi.obterPerfil();
+        if (resposta.status === 200) {
+          if (resposta.data) {
+            if (resposta.data.nome) {
+              setNomeUsuario(resposta.data.nome);
+            }
+            if (resposta.data.email) {
+              setEmailUsuario(resposta.data.email);
+            }
+            await salvarSessao({
+              token: sessao.token,
+              id: resposta.data.id,
+              nome: resposta.data.nome,
+              email: resposta.data.email,
+            });
+          }
+        }
+      }
+    } catch (erro) {
+      setCarregandoPerfil(false);
     }
+    setCarregandoPerfil(false);
   }
 
-  function obterEmailUsuario() {
-    if (route && route.params && route.params.usuarioEmail) {
-      return route.params.usuarioEmail;
+  function obterInicialUsuario() {
+    const limpo = nomeUsuario.trim();
+    if (limpo !== '') {
+      return limpo.charAt(0).toUpperCase();
     } else {
-      return 'admin@canil.com';
+      return 'C';
     }
   }
 
@@ -29,8 +71,51 @@ export default function PerfilScreen({ route, navigation }) {
     navigation.navigate('MainTabs', { screen: 'Dashboard' });
   }
 
-  function sairDaConta() {
-    navigation.replace('Apresentacao');
+  async function sairDaConta() {
+    await limparSessao();
+    navigation.replace('Login');
+  }
+
+  function renderizarConteudoCard() {
+    if (carregandoPerfil === true) {
+      return (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#D97706" />
+          <Text style={styles.loadingTexto}>Carregando dados da conta...</Text>
+        </View>
+      );
+    } else {
+      return (
+        <View style={styles.conteudoCardInterno}>
+          <View style={styles.avatarGrande}>
+            <Text style={styles.avatarGrandeTexto}>{obterInicialUsuario()}</Text>
+          </View>
+          <Text style={styles.nomeTexto}>{nomeUsuario}</Text>
+          <Text style={styles.emailTexto}>{emailUsuario}</Text>
+
+          <View style={styles.divisor} />
+
+          <View style={styles.infoLinha}>
+            <Text style={styles.infoLabel}>Plataforma</Text>
+            <Text style={styles.infoValor}>CanilManager Cloud</Text>
+          </View>
+
+          <View style={styles.infoLinha}>
+            <Text style={styles.infoLabel}>Status da sessão</Text>
+            <Text style={styles.infoValorAtivo}>Conectado</Text>
+          </View>
+
+          <TouchableOpacity
+            style={styles.botaoSair}
+            onPress={sairDaConta}
+            activeOpacity={0.85}
+          >
+            <Feather name="log-out" size={16} color="#FFFFFF" />
+            <Text style={styles.botaoSairTexto}>Sair da conta</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
   }
 
   return (
@@ -38,32 +123,11 @@ export default function PerfilScreen({ route, navigation }) {
       <StatusBar barStyle="dark-content" backgroundColor="#F8F5F0" />
       <View style={styles.container}>
         <TouchableOpacity style={styles.botaoVoltar} onPress={voltarParaDashboard}>
-          <Text style={styles.botaoVoltarTexto}>← Voltar à Tela Principal</Text>
+          <Feather name="arrow-left" size={16} color="#D97706" />
+          <Text style={styles.botaoVoltarTexto}>Voltar à Tela Principal</Text>
         </TouchableOpacity>
 
-        <View style={styles.card}>
-          <View style={styles.avatarGrande}>
-            <Text style={styles.avatarGrandeTexto}>C</Text>
-          </View>
-          <Text style={styles.nomeTexto}>{obterNomeUsuario()}</Text>
-          <Text style={styles.emailTexto}>{obterEmailUsuario()}</Text>
-
-          <View style={styles.divisor} />
-
-          <View style={styles.infoLinha}>
-            <Text style={styles.infoLabel}>Plano atual</Text>
-            <Text style={styles.infoValor}>CanilManager Cloud</Text>
-          </View>
-
-          <View style={styles.infoLinha}>
-            <Text style={styles.infoLabel}>Status da conta</Text>
-            <Text style={styles.infoValorAtivo}>Ativo</Text>
-          </View>
-
-          <TouchableOpacity style={styles.botaoSair} onPress={sairDaConta} activeOpacity={0.85}>
-            <Text style={styles.botaoSairTexto}>Sair da conta</Text>
-          </TouchableOpacity>
-        </View>
+        <View style={styles.card}>{renderizarConteudoCard()}</View>
       </View>
     </SafeAreaView>
   );
@@ -80,6 +144,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   botaoVoltar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     alignSelf: 'flex-start',
     paddingVertical: 8,
     marginBottom: 16,
@@ -95,7 +162,20 @@ const styles = StyleSheet.create({
     borderColor: '#EFECE6',
     borderRadius: 28,
     padding: 28,
+  },
+  conteudoCardInterno: {
     alignItems: 'center',
+    width: '100%',
+  },
+  loadingContainer: {
+    paddingVertical: 32,
+    alignItems: 'center',
+    gap: 12,
+  },
+  loadingTexto: {
+    fontSize: 13,
+    color: '#6B7280',
+    fontWeight: '600',
   },
   avatarGrande: {
     width: 68,
@@ -112,6 +192,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   nomeTexto: {
+    fontFamily: 'serif',
     fontSize: 22,
     fontWeight: '800',
     color: '#1C1105',
@@ -153,8 +234,10 @@ const styles = StyleSheet.create({
     height: 48,
     backgroundColor: '#EF4444',
     borderRadius: 16,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
     marginTop: 16,
   },
   botaoSairTexto: {
@@ -163,4 +246,3 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 });
-
