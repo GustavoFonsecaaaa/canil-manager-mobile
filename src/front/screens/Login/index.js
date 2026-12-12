@@ -17,6 +17,7 @@ export default function LoginScreen({ navigation }) {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [mostrarSenha, setMostrarSenha] = useState(false);
+  const [manterConectado, setManterConectado] = useState(true);
   const [carregando, setCarregando] = useState(false);
   const [toastMensagem, setToastMensagem] = useState('');
   const [toastTipo, setToastTipo] = useState('erro');
@@ -45,6 +46,30 @@ export default function LoginScreen({ navigation }) {
     }
   }
 
+  function alternarManterConectado() {
+    if (manterConectado === true) {
+      setManterConectado(false);
+    } else {
+      setManterConectado(true);
+    }
+  }
+
+  function obterEstiloCaixaCheckbox() {
+    if (manterConectado === true) {
+      return [styles.checkboxQuadrado, styles.checkboxQuadradoAtivo];
+    } else {
+      return styles.checkboxQuadrado;
+    }
+  }
+
+  function renderizarCheckCheckbox() {
+    if (manterConectado === true) {
+      return <Feather name="check" size={14} color="#FFFFFF" />;
+    } else {
+      return null;
+    }
+  }
+
   function exibirToast(mensagem, tipo) {
     setToastMensagem(mensagem);
     setToastTipo(tipo);
@@ -69,10 +94,10 @@ export default function LoginScreen({ navigation }) {
       setToastMensagem('');
 
       try {
-        const resposta = await authApi.login(emailLimpo, senhaLimpa);
+        const resposta = await authApi.login(emailLimpo, senhaLimpa, manterConectado);
 
         if (resposta.status === 200) {
-          await salvarSessao(resposta.data);
+          await salvarSessao(resposta.data, manterConectado);
           exibirToast('Login realizado com sucesso! Redirecionando...', 'sucesso');
           setTimeout(function () {
             setCarregando(false);
@@ -202,6 +227,18 @@ export default function LoginScreen({ navigation }) {
                 </TouchableOpacity>
               </View>
             </View>
+
+            <TouchableOpacity
+              style={styles.linhaCheckbox}
+              onPress={alternarManterConectado}
+              disabled={carregando}
+              activeOpacity={0.75}
+            >
+              <View style={obterEstiloCaixaCheckbox()}>
+                {renderizarCheckCheckbox()}
+              </View>
+              <Text style={styles.textoCheckbox}>Manter-me conectado</Text>
+            </TouchableOpacity>
 
             <TouchableOpacity
               style={obterEstiloBotaoEntrar()}
@@ -358,6 +395,31 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  linhaCheckbox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 14,
+    gap: 10,
+  },
+  checkboxQuadrado: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: '#D97706',
+    backgroundColor: '#FAF8F5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxQuadradoAtivo: {
+    backgroundColor: '#D97706',
+    borderColor: '#D97706',
+  },
+  textoCheckbox: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#1C1105',
   },
   botaoEntrar: {
     width: '100%',

@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
+import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -14,6 +15,7 @@ import MaternidadeScreen from './screens/Maternidade';
 import VacinasScreen from './screens/Vacinas';
 import RacoesScreen from './screens/Racoes';
 import PerfilScreen from './screens/Perfil';
+import { obterSessao } from './services/api';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -89,21 +91,61 @@ function MainTabs() {
 }
 
 export default function App() {
-  return (
-    <NavigationContainer>
-      <Stack.Navigator
-        initialRouteName="Apresentacao"
-        screenOptions={{
-          headerShown: false,
-        }}
-      >
-        <Stack.Screen name="Apresentacao" component={ApresentacaoScreen} />
-        <Stack.Screen name="Login" component={LoginScreen} />
-        <Stack.Screen name="Cadastro" component={CadastroScreen} />
-        <Stack.Screen name="MainTabs" component={MainTabs} />
-        <Stack.Screen name="DetalhesCachorro" component={DetalhesCachorroScreen} />
-        <Stack.Screen name="Perfil" component={PerfilScreen} />
-      </Stack.Navigator>
-    </NavigationContainer>
-  );
+  const [verificandoSessao, setVerificandoSessao] = useState(true);
+  const [rotaInicial, setRotaInicial] = useState('Apresentacao');
+
+  useEffect(function () {
+    verificarSessaoSalva();
+  }, []);
+
+  async function verificarSessaoSalva() {
+    try {
+      const sessao = await obterSessao();
+      if (sessao.token) {
+        if (sessao.token !== '') {
+          if (sessao.manterConectado === true) {
+            setRotaInicial('MainTabs');
+          }
+        }
+      }
+    } catch (erro) {
+      setRotaInicial('Apresentacao');
+    }
+    setVerificandoSessao(false);
+  }
+
+  if (verificandoSessao === true) {
+    return (
+      <View style={styles.splashCarregamento}>
+        <ActivityIndicator size="large" color="#D97706" />
+      </View>
+    );
+  } else {
+    return (
+      <NavigationContainer>
+        <Stack.Navigator
+          initialRouteName={rotaInicial}
+          screenOptions={{
+            headerShown: false,
+          }}
+        >
+          <Stack.Screen name="Apresentacao" component={ApresentacaoScreen} />
+          <Stack.Screen name="Login" component={LoginScreen} />
+          <Stack.Screen name="Cadastro" component={CadastroScreen} />
+          <Stack.Screen name="MainTabs" component={MainTabs} />
+          <Stack.Screen name="DetalhesCachorro" component={DetalhesCachorroScreen} />
+          <Stack.Screen name="Perfil" component={PerfilScreen} />
+        </Stack.Navigator>
+      </NavigationContainer>
+    );
+  }
 }
+
+const styles = StyleSheet.create({
+  splashCarregamento: {
+    flex: 1,
+    backgroundColor: '#1C1105',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

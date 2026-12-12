@@ -5,6 +5,7 @@ export const BASE_URL = 'https://sistema-de-gerenciador-de-canil.vercel.app/api'
 
 const CHAVE_TOKEN = '@canilmanager:token';
 const CHAVE_USUARIO = '@canilmanager:usuario';
+const CHAVE_MANTER_CONECTADO = '@canilmanager:manter_conectado';
 
 const api = axios.create({
   baseURL: BASE_URL,
@@ -32,7 +33,7 @@ api.interceptors.request.use(
   }
 );
 
-export async function salvarSessao(dadosLogin) {
+export async function salvarSessao(dadosLogin, manterConectado) {
   if (dadosLogin) {
     if (dadosLogin.token) {
       await AsyncStorage.setItem(CHAVE_TOKEN, String(dadosLogin.token));
@@ -55,19 +56,32 @@ export async function salvarSessao(dadosLogin) {
       emailUsuario = String(dadosLogin.email);
     }
 
+    let fotoUsuario = '';
+    if (dadosLogin.foto) {
+      fotoUsuario = String(dadosLogin.foto);
+    }
+
     const objetoUsuario = {
       id: idUsuario,
       nome: nomeUsuario,
       email: emailUsuario,
+      foto: fotoUsuario,
     };
 
     await AsyncStorage.setItem(CHAVE_USUARIO, JSON.stringify(objetoUsuario));
+
+    if (manterConectado === true) {
+      await AsyncStorage.setItem(CHAVE_MANTER_CONECTADO, 'true');
+    } else if (manterConectado === false) {
+      await AsyncStorage.setItem(CHAVE_MANTER_CONECTADO, 'false');
+    }
   }
 }
 
 export async function obterSessao() {
   const token = await AsyncStorage.getItem(CHAVE_TOKEN);
   const usuarioTexto = await AsyncStorage.getItem(CHAVE_USUARIO);
+  const manterTexto = await AsyncStorage.getItem(CHAVE_MANTER_CONECTADO);
   let usuario = null;
 
   if (usuarioTexto) {
@@ -78,15 +92,22 @@ export async function obterSessao() {
     }
   }
 
+  let manterConectado = false;
+  if (manterTexto === 'true') {
+    manterConectado = true;
+  }
+
   return {
     token: token,
     usuario: usuario,
+    manterConectado: manterConectado,
   };
 }
 
 export async function limparSessao() {
   await AsyncStorage.removeItem(CHAVE_TOKEN);
   await AsyncStorage.removeItem(CHAVE_USUARIO);
+  await AsyncStorage.removeItem(CHAVE_MANTER_CONECTADO);
 }
 
 export function extrairMensagemErro(erro, mensagemPadrao) {
@@ -203,8 +224,12 @@ export function calcularIdadeEClassificacao(dataIso) {
 }
 
 export const authApi = {
-  login: function (email, senha) {
-    return api.post('/usuarios/login', { email: email, senha: senha });
+  login: function (email, senha, manterConectado) {
+    return api.post('/usuarios/login', {
+      email: email,
+      senha: senha,
+      manterConectado: manterConectado,
+    });
   },
   cadastrar: function (nome, email, senha) {
     return api.post('/usuarios/cadastro', { nome: nome, email: email, senha: senha });
@@ -212,8 +237,20 @@ export const authApi = {
   obterPerfil: function () {
     return api.get('/usuarios/me');
   },
-  atualizarPerfil: function (nome, email) {
-    return api.put('/usuarios/me', { nome: nome, email: email });
+  atualizarPerfil: function (dados) {
+    return api.put('/usuarios/me', dados);
+  },
+  solicitarCodigo: function (tipo, novoValor) {
+    return api.post('/usuarios/solicitar-codigo', {
+      tipo: tipo,
+      novoValor: novoValor,
+    });
+  },
+  confirmarAlteracao: function (tipo, codigo) {
+    return api.post('/usuarios/confirmar-alteracao', {
+      tipo: tipo,
+      codigo: codigo,
+    });
   },
   excluirConta: function () {
     return api.delete('/usuarios/me');

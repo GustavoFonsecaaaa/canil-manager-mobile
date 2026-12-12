@@ -1,7 +1,10 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { cachorrosApi, vacinasApi, maternidadeApi, racoesApi } from './api';
 
 const CANAL_ALERTAS_ID = 'alertas-canil';
+export const CHAVE_PREFS_NOTIFICACOES = '@canil_prefs_notificacoes';
 
 Notifications.setNotificationHandler({
   handleNotification: async function () {
@@ -15,6 +18,66 @@ Notifications.setNotificationHandler({
     };
   },
 });
+
+export function obterPreferenciasPadrao() {
+  return {
+    geral: true,
+    cio: true,
+    vacinas: true,
+    parto: true,
+    racao: true,
+  };
+}
+
+export async function obterPreferenciasNotificacoes() {
+  try {
+    const salvo = await AsyncStorage.getItem(CHAVE_PREFS_NOTIFICACOES);
+    if (!salvo) {
+      return obterPreferenciasPadrao();
+    } else {
+      const parsed = JSON.parse(salvo);
+      const padrao = obterPreferenciasPadrao();
+      let geral = padrao.geral;
+      if (typeof parsed.geral === 'boolean') {
+        geral = parsed.geral;
+      }
+      let cio = padrao.cio;
+      if (typeof parsed.cio === 'boolean') {
+        cio = parsed.cio;
+      }
+      let vacinas = padrao.vacinas;
+      if (typeof parsed.vacinas === 'boolean') {
+        vacinas = parsed.vacinas;
+      }
+      let parto = padrao.parto;
+      if (typeof parsed.parto === 'boolean') {
+        parto = parsed.parto;
+      }
+      let racao = padrao.racao;
+      if (typeof parsed.racao === 'boolean') {
+        racao = parsed.racao;
+      }
+
+      return {
+        geral: geral,
+        cio: cio,
+        vacinas: vacinas,
+        parto: parto,
+        racao: racao,
+      };
+    }
+  } catch (erro) {
+    return obterPreferenciasPadrao();
+  }
+}
+
+export async function salvarPreferenciasNotificacoes(prefs) {
+  try {
+    await AsyncStorage.setItem(CHAVE_PREFS_NOTIFICACOES, JSON.stringify(prefs));
+  } catch (erro) {
+    return;
+  }
+}
 
 function parsearDataIso(dataIso) {
   if (!dataIso) {
@@ -238,210 +301,223 @@ export async function sincronizarNotificacoesCanil(
   try {
     await Notifications.cancelAllScheduledNotificationsAsync();
 
+    const prefs = await obterPreferenciasNotificacoes();
+    if (prefs.geral === false) {
+      return;
+    }
+
     const agora = Date.now();
     const hojeInicio = new Date();
     hojeInicio.setHours(0, 0, 0, 0);
 
-    if (Array.isArray(vacinas)) {
-      const atrasadasLista = [];
+    if (prefs.vacinas === true) {
+      if (Array.isArray(vacinas)) {
+        const atrasadasLista = [];
 
-      for (let i = 0; i < vacinas.length; i++) {
-        const v = vacinas[i];
-        let nomeVacina = 'Vacina';
-        if (v.nome_vacina) {
-          nomeVacina = String(v.nome_vacina);
-        }
-        let nomeCao = 'seu cão';
-        if (v.cachorro_nome) {
-          nomeCao = String(v.cachorro_nome);
-        }
+        for (let i = 0; i < vacinas.length; i++) {
+          const v = vacinas[i];
+          let nomeVacina = 'Vacina';
+          if (v.nome_vacina) {
+            nomeVacina = String(v.nome_vacina);
+          }
+          let nomeCao = 'seu cão';
+          if (v.cachorro_nome) {
+            nomeCao = String(v.cachorro_nome);
+          }
 
-        const dataDose = parsearDataIso(v.proxima_dose);
-        if (dataDose !== null) {
-          const dataDoseDia = new Date(
-            dataDose.getFullYear(),
-            dataDose.getMonth(),
-            dataDose.getDate(),
-            0,
-            0,
-            0,
-            0
-          );
+          const dataDose = parsearDataIso(v.proxima_dose);
+          if (dataDose !== null) {
+            const dataDoseDia = new Date(
+              dataDose.getFullYear(),
+              dataDose.getMonth(),
+              dataDose.getDate(),
+              0,
+              0,
+              0,
+              0
+            );
 
-          if (dataDoseDia.getTime() <= hojeInicio.getTime()) {
-            atrasadasLista.push(nomeVacina + ' (' + nomeCao + ')');
-          } else {
-            const dataTresDiasAntes = adicionarDias(dataDose, -3);
-            if (dataTresDiasAntes.getTime() > agora) {
-              await agendarAlertaPorData(
-                'Vacina vencendo em breve',
-                nomeVacina + ' de ' + nomeCao + ' vence em 3 dias.',
-                dataTresDiasAntes
-              );
-            }
+            if (dataDoseDia.getTime() <= hojeInicio.getTime()) {
+              atrasadasLista.push(nomeVacina + ' (' + nomeCao + ')');
+            } else {
+              const dataTresDiasAntes = adicionarDias(dataDose, -3);
+              if (dataTresDiasAntes.getTime() > agora) {
+                await agendarAlertaPorData(
+                  'Vacina vencendo em breve',
+                  nomeVacina + ' de ' + nomeCao + ' vence em 3 dias.',
+                  dataTresDiasAntes
+                );
+              }
 
-            if (dataDose.getTime() > agora) {
-              await agendarAlertaPorData(
-                'Dia de vacinar!',
-                'Lembrete: hoje é o dia de aplicar ' + nomeVacina + ' em ' + nomeCao + '.',
-                dataDose
-              );
+              if (dataDose.getTime() > agora) {
+                await agendarAlertaPorData(
+                  'Dia de vacinar!',
+                  'Lembrete: hoje é o dia de aplicar ' + nomeVacina + ' em ' + nomeCao + '.',
+                  dataDose
+                );
+              }
             }
           }
         }
-      }
 
-      if (atrasadasLista.length > 0) {
-        await agendarAlertaEmSegundos(
-          'Vacina atrasada!',
-          'Atenção para vacinas vencidas ou para hoje: ' + atrasadasLista.join(', ') + '.',
-          5
-        );
+        if (atrasadasLista.length > 0) {
+          await agendarAlertaEmSegundos(
+            'Vacina atrasada!',
+            'Atenção para vacinas vencidas ou para hoje: ' + atrasadasLista.join(', ') + '.',
+            5
+          );
+        }
       }
     }
 
-    if (Array.isArray(cios)) {
-      const mapaFemeas = {};
-      if (Array.isArray(cachorros)) {
-        for (let i = 0; i < cachorros.length; i++) {
-          const cao = cachorros[i];
-          const sexoMin = String(cao.sexo).toLowerCase();
-          if (sexoMin.startsWith('fem')) {
-            mapaFemeas[String(cao.id)] = String(cao.nome);
+    if (prefs.cio === true) {
+      if (Array.isArray(cios)) {
+        const mapaFemeas = {};
+        if (Array.isArray(cachorros)) {
+          for (let i = 0; i < cachorros.length; i++) {
+            const cao = cachorros[i];
+            const sexoMin = String(cao.sexo).toLowerCase();
+            if (sexoMin.startsWith('fem')) {
+              mapaFemeas[String(cao.id)] = String(cao.nome);
+            }
           }
         }
-      }
 
-      const ultimoCioPorFemea = {};
-      for (let i = 0; i < cios.length; i++) {
-        const cio = cios[i];
-        const caoId = String(cio.cachorro_id);
-        const dtInicio = parsearDataIso(cio.data_inicio);
+        const ultimoCioPorFemea = {};
+        for (let i = 0; i < cios.length; i++) {
+          const cio = cios[i];
+          const caoId = String(cio.cachorro_id);
+          const dtInicio = parsearDataIso(cio.data_inicio);
 
-        if (dtInicio !== null) {
-          let nomeMatriz = '';
-          if (mapaFemeas[caoId]) {
-            nomeMatriz = mapaFemeas[caoId];
-          } else if (cio.cachorro_nome) {
-            nomeMatriz = String(cio.cachorro_nome);
-          } else {
-            nomeMatriz = 'Matriz';
-          }
+          if (dtInicio !== null) {
+            let nomeMatriz = '';
+            if (mapaFemeas[caoId]) {
+              nomeMatriz = mapaFemeas[caoId];
+            } else if (cio.cachorro_nome) {
+              nomeMatriz = String(cio.cachorro_nome);
+            } else {
+              nomeMatriz = 'Matriz';
+            }
 
-          if (!ultimoCioPorFemea[caoId]) {
-            ultimoCioPorFemea[caoId] = {
-              data: dtInicio,
-              nome: nomeMatriz,
-            };
-          } else {
-            if (dtInicio.getTime() > ultimoCioPorFemea[caoId].data.getTime()) {
+            if (!ultimoCioPorFemea[caoId]) {
               ultimoCioPorFemea[caoId] = {
                 data: dtInicio,
                 nome: nomeMatriz,
               };
+            } else {
+              if (dtInicio.getTime() > ultimoCioPorFemea[caoId].data.getTime()) {
+                ultimoCioPorFemea[caoId] = {
+                  data: dtInicio,
+                  nome: nomeMatriz,
+                };
+              }
             }
           }
         }
-      }
 
-      const chavesFemeas = Object.keys(ultimoCioPorFemea);
-      for (let i = 0; i < chavesFemeas.length; i++) {
-        const registro = ultimoCioPorFemea[chavesFemeas[i]];
-        const dataEstimadaCio = adicionarDias(registro.data, 180);
+        const chavesFemeas = Object.keys(ultimoCioPorFemea);
+        for (let i = 0; i < chavesFemeas.length; i++) {
+          const registro = ultimoCioPorFemea[chavesFemeas[i]];
+          const dataEstimadaCio = adicionarDias(registro.data, 180);
 
-        if (dataEstimadaCio.getTime() > agora) {
-          const dataEstimadaBr = formatarDataBr(dataEstimadaCio);
-          const seteDiasAntes = adicionarDias(dataEstimadaCio, -7);
+          if (dataEstimadaCio.getTime() > agora) {
+            const dataEstimadaBr = formatarDataBr(dataEstimadaCio);
+            const seteDiasAntes = adicionarDias(dataEstimadaCio, -7);
 
-          if (seteDiasAntes.getTime() > agora) {
+            if (seteDiasAntes.getTime() > agora) {
+              await agendarAlertaPorData(
+                'Cio se aproximando 🐾',
+                'Previsão de entrada no cio da matriz ' + registro.nome + ' em ' + dataEstimadaBr + '.',
+                seteDiasAntes
+              );
+            }
+
             await agendarAlertaPorData(
-              'Cio se aproximando 🐾',
-              'Previsão de entrada no cio da matriz ' + registro.nome + ' em ' + dataEstimadaBr + '.',
-              seteDiasAntes
+              'Previsão de entrada no cio',
+              'Hoje (' + dataEstimadaBr + ') é a data estimada para entrada no cio de ' + registro.nome + '.',
+              dataEstimadaCio
+            );
+          }
+        }
+      }
+    }
+
+    if (prefs.parto === true) {
+      if (Array.isArray(ninhadas)) {
+        for (let i = 0; i < ninhadas.length; i++) {
+          const n = ninhadas[i];
+          let nomeMae = 'Matriz';
+          if (n.mae_nome) {
+            nomeMae = String(n.mae_nome);
+          }
+
+          const partoTresDiasAntes = criarDataNoveHorasFutura(n.data_nascimento, 3);
+          if (partoTresDiasAntes !== null) {
+            await agendarAlertaPorData(
+              'Previsão de parto em 3 dias',
+              'O parto da matriz ' + nomeMae + ' está previsto para daqui a 3 dias.',
+              partoTresDiasAntes
             );
           }
 
-          await agendarAlertaPorData(
-            'Previsão de entrada no cio',
-            'Hoje (' + dataEstimadaBr + ') é a data estimada para entrada no cio de ' + registro.nome + '.',
-            dataEstimadaCio
-          );
+          const partoNoDia = criarDataNoveHorasFutura(n.data_nascimento, 0);
+          if (partoNoDia !== null) {
+            await agendarAlertaPorData(
+              'Previsão de parto hoje!',
+              'Hoje é a data prevista para o parto da matriz ' + nomeMae + '.',
+              partoNoDia
+            );
+          }
         }
       }
     }
 
-    if (Array.isArray(ninhadas)) {
-      for (let i = 0; i < ninhadas.length; i++) {
-        const n = ninhadas[i];
-        let nomeMae = 'Matriz';
-        if (n.mae_nome) {
-          nomeMae = String(n.mae_nome);
+    if (prefs.racao === true) {
+      if (Array.isArray(racoes)) {
+        const esgotadasLista = [];
+        let delaySegundos = 6;
+
+        for (let i = 0; i < racoes.length; i++) {
+          const r = racoes[i];
+          const unidadesNum = Number(r.unidades);
+          let nomeMarca = 'Ração';
+          if (r.marca) {
+            nomeMarca = String(r.marca);
+          }
+
+          if (unidadesNum <= 0) {
+            esgotadasLista.push(nomeMarca);
+          } else if (unidadesNum === 1) {
+            const mediaDias = calcularMediaDuracaoSaco(r, consumos);
+            const dataInicioSaco = obterDataAberturaSacoAtivo(nomeMarca, consumos);
+            const dataEstimadaFim = adicionarDias(dataInicioSaco, mediaDias);
+            const dataFimBr = formatarDataBr(dataEstimadaFim);
+
+            await agendarAlertaEmSegundos(
+              'Último saco de ' + nomeMarca + '!',
+              'Último saco de ' + nomeMarca + '! Estimativa de durar até ' + dataFimBr + '.',
+              delaySegundos
+            );
+            delaySegundos = delaySegundos + 2;
+
+            const doisDiasAntes = adicionarDias(dataEstimadaFim, -2);
+            if (doisDiasAntes.getTime() > agora) {
+              await agendarAlertaPorData(
+                'Comprar reposição de ração',
+                'O último saco de ' + nomeMarca + ' tem previsão de acabar em ' + dataFimBr + '. Hora de repor o estoque.',
+                doisDiasAntes
+              );
+            }
+          }
         }
 
-        const partoTresDiasAntes = criarDataNoveHorasFutura(n.data_nascimento, 3);
-        if (partoTresDiasAntes !== null) {
-          await agendarAlertaPorData(
-            'Previsão de parto em 3 dias',
-            'O parto da matriz ' + nomeMae + ' está previsto para daqui a 3 dias.',
-            partoTresDiasAntes
-          );
-        }
-
-        const partoNoDia = criarDataNoveHorasFutura(n.data_nascimento, 0);
-        if (partoNoDia !== null) {
-          await agendarAlertaPorData(
-            'Previsão de parto hoje!',
-            'Hoje é a data prevista para o parto da matriz ' + nomeMae + '.',
-            partoNoDia
-          );
-        }
-      }
-    }
-
-    if (Array.isArray(racoes)) {
-      const esgotadasLista = [];
-      let delaySegundos = 6;
-
-      for (let i = 0; i < racoes.length; i++) {
-        const r = racoes[i];
-        const unidadesNum = Number(r.unidades);
-        let nomeMarca = 'Ração';
-        if (r.marca) {
-          nomeMarca = String(r.marca);
-        }
-
-        if (unidadesNum <= 0) {
-          esgotadasLista.push(nomeMarca);
-        } else if (unidadesNum === 1) {
-          const mediaDias = calcularMediaDuracaoSaco(r, consumos);
-          const dataInicioSaco = obterDataAberturaSacoAtivo(nomeMarca, consumos);
-          const dataEstimadaFim = adicionarDias(dataInicioSaco, mediaDias);
-          const dataFimBr = formatarDataBr(dataEstimadaFim);
-
+        if (esgotadasLista.length > 0) {
           await agendarAlertaEmSegundos(
-            'Último saco de ' + nomeMarca + '!',
-            'Último saco de ' + nomeMarca + '! Estimativa de durar até ' + dataFimBr + '.',
+            'Ração esgotada no estoque!',
+            'Reposição urgente necessária para: ' + esgotadasLista.join(', ') + '.',
             delaySegundos
           );
-          delaySegundos = delaySegundos + 2;
-
-          const doisDiasAntes = adicionarDias(dataEstimadaFim, -2);
-          if (doisDiasAntes.getTime() > agora) {
-            await agendarAlertaPorData(
-              'Comprar reposição de ração',
-              'O último saco de ' + nomeMarca + ' tem previsão de acabar em ' + dataFimBr + '. Hora de repor o estoque.',
-              doisDiasAntes
-            );
-          }
         }
-      }
-
-      if (esgotadasLista.length > 0) {
-        await agendarAlertaEmSegundos(
-          'Ração esgotada no estoque!',
-          'Reposição urgente necessária para: ' + esgotadasLista.join(', ') + '.',
-          delaySegundos
-        );
       }
     }
   } catch (erro) {
@@ -449,24 +525,42 @@ export async function sincronizarNotificacoesCanil(
   }
 }
 
-export async function dispararNotificacaoTeste() {
+export async function reSincronizarNotificacoesComApi() {
   if (Platform.OS === 'web') {
-    return false;
+    return;
   }
 
-  const permitido = await solicitarPermissaoNotificacoes();
-  if (permitido === false) {
-    return false;
-  } else {
-    try {
-      await agendarAlertaEmSegundos(
-        'CanilManager',
-        'Notificações ativas! Você receberá alertas de vacinas, partos e ração.',
-        5
-      );
-      return true;
-    } catch (erro) {
-      return false;
+  try {
+    const prefs = await obterPreferenciasNotificacoes();
+    if (prefs.geral === false) {
+      await Notifications.cancelAllScheduledNotificationsAsync();
+      return;
     }
+
+    const permitido = await solicitarPermissaoNotificacoes();
+    if (permitido === false) {
+      return;
+    }
+
+    const [respCaes, respVacinas, respNinhadas, respCios, respRacoes, respConsumos] =
+      await Promise.all([
+        cachorrosApi.listar(),
+        vacinasApi.listar(),
+        maternidadeApi.listarNinhadas(),
+        maternidadeApi.listarCios(),
+        racoesApi.listar(),
+        racoesApi.listarConsumo(),
+      ]);
+
+    await sincronizarNotificacoesCanil(
+      respVacinas.data,
+      respNinhadas.data,
+      respRacoes.data,
+      respCios.data,
+      respCaes.data,
+      respConsumos.data
+    );
+  } catch (erro) {
+    return;
   }
 }
